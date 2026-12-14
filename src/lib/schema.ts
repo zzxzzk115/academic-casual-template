@@ -37,7 +37,7 @@ const modeConfig = z.object({
 export const configSchema = z.object({
   schemaVersion: z.literal(1),
   site: z.object({ title: z.string().min(1), description: z.string().min(1), url: z.url(), favicon: localOrExternal.optional(), base: z.string().default('/'), language: z.string().default('en'), availableLanguages: z.array(z.string()).default(['en']), copyrightStartYear: z.number().int().min(1900).max(new Date().getUTCFullYear()).optional(), footerText: z.string().optional() }),
-  identity: z.object({ name: z.string().min(1), handle: z.string().min(1).optional(), initials: z.string().min(1), role: z.string().min(1), institution: z.string().default(''), location: z.string().default(''), address: z.string().optional(), contactNote: z.string().optional(), email: z.email().optional(), photo: z.string().optional(), photoCredit: z.object({label:z.string(),href:localOrExternal}).optional(), cv: z.union([localOrExternal,z.array(cvDownloadSchema).min(1)]).optional() }),
+  identity: z.object({ name: z.string().min(1), aliases: z.array(z.string().min(1)).default([]), handle: z.string().min(1).optional(), initials: z.string().min(1), role: z.string().min(1), institution: z.string().default(''), location: z.string().default(''), address: z.string().optional(), contactNote: z.string().optional(), email: z.email().optional(), photo: z.string().optional(), photoCredit: z.object({label:z.string(),href:localOrExternal}).optional(), cv: z.union([localOrExternal,z.array(cvDownloadSchema).min(1)]).optional() }),
   socials: z.array(z.object({ label: z.string(), href: socialUrl, copy: z.string().min(1).optional(), icon: z.string().regex(/^(brands|solid):[a-z0-9-]+$/).optional(), primary:z.boolean().default(false), modes: z.array(z.enum(modes)).default(['academic','casual']) })),
   externalLinks: z.array(z.object({
     label: z.string().min(1),
@@ -79,7 +79,7 @@ export const entrySchema = z.object({
   status: z.string().optional(), links: z.array(z.object({label:z.string(),href:localOrExternal,icon:z.string().regex(/^(brands|solid):[a-z0-9-]+$/).optional()})).default([]),
 });
 export type Entry = z.infer<typeof entrySchema> & { body: string; kind: string };
-export type Publication = { home: Home; id: string; title: string; author: string; year: string; venue: string; abstract: string; doi?: string; pdf?: string; preview?: string; bibtex: string; volume?:string; number?:string; pages?:string; url?:string; cnki?:string; gbt?:string; date?:string; venueUrl?:string; abbr?:string };
+export type Publication = { home: Home; id: string; title: string; author: string; authors: {name:string; self:boolean}[]; year: string; venue: string; abstract: string; doi?: string; pdf?: string; preview?: string; bibtex: string; volume?:string; number?:string; pages?:string; url?:string; cnki?:string; gbt?:string; date?:string; venueUrl?:string; abbr?:string };
 export type Route = { path: string; title: string; kind: string; entry?: Entry; entries?: Entry[]; description?: string };
 export const profileSchema = z.object({
   headline: z.string().optional(), casualHeadline: z.string().optional(), summary: z.string(), casualSummary: z.string(), background: z.string().default(''),

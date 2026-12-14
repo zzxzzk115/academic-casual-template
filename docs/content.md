@@ -11,7 +11,7 @@ Quick links: [Homepage curation](#homepage-curation) · [Current work and plans]
 | Field | Purpose |
 | --- | --- |
 | `site` | Title, description, origin URL, base path, language, optional favicon and copyright start year |
-| `identity` | Name, initials and role; optional handle, institution, location, email, address, contact note, photo, photo credit and CV path |
+| `identity` | Name, initials and role; optional handle, name aliases, institution, location, email, address, contact note, photo, photo credit and CV path |
 | `socials` | Links with a label, URL, optional Font Awesome icon and optional mode visibility |
 | `externalLinks` | Optional links appended to desktop/mobile navigation, with an external-site indicator and optional mode visibility |
 | `theme` | Academic and Casual accent colors in six-digit hex form |
@@ -388,7 +388,7 @@ Standard BibTeX fields include title, author, year, journal/booktitle, volume, n
 
 Use the same `home` metadata as Markdown records to curate homepage papers; see [Publications on homepages](#publications-on-homepages) for boolean and mode-specific BibTeX examples. The complete bibliography remains available independently of homepage selection.
 
-Each citation key becomes an anchor on `/publications/`. The site provides a BibTeX copy button and `/publications.bib` download. Both export citations in Google Scholar's format: only title, author, journal/booktitle, school, institution, volume, number, pages, year, organization and publisher, in that order, as `key={value}`. Presentation fields such as `abstract`, `pdf`, `preview`, `home` and `note` are used by the site but left out of the exported citation. Use a Scholar-style key such as `einstein1905electrodynamics` (first author's surname, year, first title word). Set `hero.enabled: false` to omit the sampling illustration; publication previews remain independent.
+Author lists underline the site owner: any author whose name matches `identity.name` or one of `identity.aliases` (for example another spelling or a name in another script), ignoring case, spaces and periods (so `JR Smith`, `J.R. Smith` and `J. R. Smith` match). Each citation key becomes an anchor on `/publications/`. The site provides a BibTeX copy button and `/publications.bib` download. Both export citations in Google Scholar's format: only title, author, journal/booktitle, school, institution, volume, number, pages, year, organization and publisher, in that order, as `key={value}`. Presentation fields such as `abstract`, `pdf`, `preview`, `home` and `note` are used by the site but left out of the exported citation. Use a Scholar-style key such as `einstein1905electrodynamics` (first author's surname, year, first title word). Set `hero.enabled: false` to omit the sampling illustration; publication previews remain independent.
 
 ## External blog
 

@@ -70,6 +70,11 @@ export function homeSections(mode: Mode) {
 }
 const bibFile = safeFile(contentRoot, 'content/publications.bib');
 export const bibliography = existsSync(bibFile) ? readFileSync(bibFile, 'utf8').replace(/^---\s*\n---\s*\n/, '') : '';
+// The site owner's name (identity.name and identity.aliases) is marked in author lists. Case, spaces and periods are
+// removed before comparing, so "JR Smith", "J.R. Smith" and "J. R. Smith" match each other; "Zhang, K." still does not
+// match "Kexuan Zhang" (add it to identity.aliases if needed).
+const nameKey = (name: string) => name.toLowerCase().replace(/[.\s]+/g, '');
+const ownNames = new Set([config.identity.name, ...config.identity.aliases].map(nameKey));
 const clean = (text = '') => text.replace(/[{}]/g, '').replace(/\\([&%$#_])/g, '$1');
 // Exported BibTeX (copy button and /publications.bib) follows Google Scholar's citation format: only the citation
 // fields, in Scholar's order, written as key={value}. Presentation fields (abstract, pdf, preview, home, ...) stay in
@@ -81,8 +86,8 @@ export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p 
   const t = p.entryTags;
   if ('selected' in t) throw new Error(`Replace selected with home metadata: ${p.citationKey}`);
   const pdf = t.pdf ? (t.pdf.startsWith('/') || /^https?:/.test(t.pdf) ? t.pdf : `/assets/pdf/${t.pdf}`) : undefined;
-  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), author: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');return parts.length===2?`${parts[1]} ${parts[0]}`:name;}).join(', '), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
-}).sort((a,b) => b.year.localeCompare(a.year));
+  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), authors: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');const shown=parts.length===2?`${parts[1]} ${parts[0]}`:name;return {name:shown,self:ownNames.has(nameKey(shown))};}), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
+}).map(p => ({ ...p, author: p.authors.map(a => a.name).join(', ') })).sort((a,b) => b.year.localeCompare(a.year));
 
 export function homePublications(mode: Mode='academic') {
   return homeEntries(publications,mode);
