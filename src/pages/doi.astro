@@ -1,0 +1,49 @@
+---
+// /doi/?doi=10.xxxx/...: target of DOI links whose BibTeX entry sets doi_pending = {true}. A publisher assigns a DOI
+// before registering it, and doi.org answers 404 until then. This page asks doi.org and forwards as soon as the DOI
+// resolves, so the link keeps working without another site update; until then it explains the wait.
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import {href, pendingDois} from '../lib/content';
+const publicationsHref = href('/publications/');
+---
+<Layout title="DOI pending" description="This DOI has been assigned but is not registered yet.">
+  <div class="detail-container not-found doi-pending" data-doi-page>
+    <h1>DOI pending</h1>
+    <p data-doi-status>Checking whether this DOI is registered…</p>
+    <p><code data-doi-code></code></p>
+    <p data-doi-title hidden></p>
+    <p class="doi-pending-links">
+      <a class="button button-primary" data-doi-pdf hidden>Read paper <Icon name="file-earmark-pdf"/></a>
+      <a class="button" data-doi-try href="https://doi.org/">Try doi.org <Icon name="arrow-up-right"/></a>
+      <a class="button" data-doi-back href={publicationsHref}>Publications</a>
+    </p>
+  </div>
+  <script is:inline define:vars={{pendingDois, publicationsHref}}>
+    const params = new URLSearchParams(location.search);
+    const doi = (params.get('doi') || '').trim();
+    const $ = s => document.querySelector(s);
+    const status = $('[data-doi-status]');
+    if (!/^10\.\d{4,9}\/\S+$/.test(doi)) {
+      status.textContent = 'This link does not contain a valid DOI.';
+      $('[data-doi-try]').hidden = true;
+    } else {
+      const target = 'https://doi.org/' + doi.split('/').map(encodeURIComponent).join('/');
+      $('[data-doi-code]').textContent = doi;
+      $('[data-doi-try]').href = target;
+      const paper = pendingDois[doi.toLowerCase()];
+      if (paper) {
+        const title = $('[data-doi-title]'); title.textContent = paper.title; title.hidden = false;
+        if (paper.pdf) { const pdf = $('[data-doi-pdf]'); pdf.href = paper.pdf; pdf.hidden = false; }
+        $('[data-doi-back]').href = publicationsHref + '#' + paper.id;
+      }
+      const pending = 'The publisher has assigned this DOI, but it is not registered yet; it usually becomes active once the paper appears online. This link will forward to the paper as soon as it does.';
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 8000);
+      fetch('https://doi.org/api/handles/' + doi.split('/').map(encodeURIComponent).join('/'), {signal: controller.signal})
+        .then(r => r.ok ? r.json() : null)
+        .then(data => { if (data && data.responseCode === 1) { status.textContent = 'Registered: opening the paper…'; location.replace(target); } else status.textContent = pending; })
+        .catch(() => { status.textContent = pending; });
+    }
+  </script>
+</Layout>

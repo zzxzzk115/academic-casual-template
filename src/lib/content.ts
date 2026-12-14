@@ -86,8 +86,13 @@ export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p 
   const t = p.entryTags;
   if ('selected' in t) throw new Error(`Replace selected with home metadata: ${p.citationKey}`);
   const pdf = t.pdf ? (t.pdf.startsWith('/') || /^https?:/.test(t.pdf) ? t.pdf : `/assets/pdf/${t.pdf}`) : undefined;
-  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), authors: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');const shown=parts.length===2?`${parts[1]} ${parts[0]}`:name;return {name:shown,self:ownNames.has(nameKey(shown))};}), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
+  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), authors: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');const shown=parts.length===2?`${parts[1]} ${parts[0]}`:name;return {name:shown,self:ownNames.has(nameKey(shown))};}), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, doiPending: t.doi_pending === 'true' || undefined, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
 }).map(p => ({ ...p, author: p.authors.map(a => a.name).join(', ') })).sort((a,b) => b.year.localeCompare(a.year));
+
+// DOIs the publisher has assigned but not registered yet (doi_pending = {true}) link to /doi/, which forwards to
+// doi.org as soon as the DOI resolves and explains the wait until then.
+export const doiHref = (p: Publication) => p.doiPending ? href(`/doi/?doi=${encodeURIComponent(p.doi!)}`) : `https://doi.org/${p.doi}`;
+export const pendingDois = Object.fromEntries(publications.filter(p => p.doi && p.doiPending).map(p => [p.doi!.toLowerCase(), { id: p.id, title: p.title, pdf: p.pdf ? href(p.pdf) : undefined }]));
 
 export function homePublications(mode: Mode='academic') {
   return homeEntries(publications,mode);

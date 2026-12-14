@@ -227,10 +227,10 @@ test('publications use the shared home metadata and retain every archive record'
     writeFileSync(join(fixture,'content/publications.bib'),[
       '@article{chosen,title={Chosen},author={Einstein, Albert and Other, A.},year={2026},journal={Signals \\& Systems},pages={82--87},publisher={IEEE},abstract={Long text},pdf={https://example.org/paper.pdf},note={DOI pending},home={true}}',
       '@article{unselected,title={Unselected},author={Smith, J. R. and Smith, J.R. and Smith, Jane},year={2025},home={false}}',
-      '@article{unmarked,title={Unmarked},author={Author},year={2023}}',
+      '@article{unmarked,title={Unmarked},author={Author},year={2023},doi={10.1109/TVCG.2026.1234567},doi_pending={true}}',
       '@article{scoped,title={Scoped},author={Author},year={2027},home={{"academic":{"order":1},"casual":false}}}',
     ].join('\n'));
-    const script="import('./src/lib/content.ts').then(m=>process.stdout.write(JSON.stringify({all:m.publications.map(p=>p.id),home:m.homePublications('academic').map(p=>p.id),casual:m.homePublications('casual').map(p=>p.id),copy:m.publications.find(p=>p.id==='chosen').bibtex,shown:m.publications.find(p=>p.id==='chosen'),initials:m.publications.find(p=>p.id==='unselected').authors})))";
+    const script="import('./src/lib/content.ts').then(m=>process.stdout.write(JSON.stringify({all:m.publications.map(p=>p.id),home:m.homePublications('academic').map(p=>p.id),casual:m.homePublications('casual').map(p=>p.id),copy:m.publications.find(p=>p.id==='chosen').bibtex,shown:m.publications.find(p=>p.id==='chosen'),initials:m.publications.find(p=>p.id==='unselected').authors,doi:m.doiHref(m.publications.find(p=>p.id==='unmarked')),pending:m.pendingDois,registered:m.doiHref({doi:'10.1/x'})})))";
     const result=spawnSync(process.execPath,['--import','tsx','-e',script],{env:{...process.env,SITE_CONTENT_ROOT:fixture},encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);
     const parsed=JSON.parse(result.stdout);
@@ -243,6 +243,9 @@ test('publications use the shared home metadata and retain every archive record'
     assert.deepEqual(parsed.shown.authors,[{name:'Albert Einstein',self:true},{name:'A. Other',self:false}]);
     assert.equal(parsed.shown.author,'Albert Einstein, A. Other');
     assert.deepEqual(parsed.initials.map((a:{self:boolean})=>a.self),[true,true,false]);
+    assert.equal(parsed.doi,'/doi/?doi=10.1109%2FTVCG.2026.1234567');
+    assert.deepEqual(parsed.pending,{'10.1109/tvcg.2026.1234567':{id:'unmarked',title:'Unmarked'}});
+    assert.equal(parsed.registered,'https://doi.org/10.1/x');
     assert.equal(parsed.copy,'@article{chosen,\n  title={Chosen},\n  author={Einstein, Albert and Other, A.},\n  journal={Signals \\& Systems},\n  pages={82--87},\n  year={2026},\n  publisher={IEEE}\n}');
   }finally{rmSync(fixture,{recursive:true,force:true});}
 });
