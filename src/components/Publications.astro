@@ -1,5 +1,5 @@
 ---
-import { publications, href, dateLabel } from '../lib/content';
+import { publications, href, dateLabel, doiHref } from '../lib/content';
 import Icon from './Icon.astro';
 import type { Publication } from '../lib/schema';
 const {entries=publications}=Astro.props as {entries?:Publication[]};
@@ -9,7 +9,7 @@ const {entries=publications}=Astro.props as {entries?:Publication[]};
     <span class="pub-year">{p.year}</span>
     <div><p class="eyebrow">{p.venueUrl?<a href={p.venueUrl}>{p.venue}{p.abbr&&` (${p.abbr})`}</a>:p.venue}</p><h3>{p.title}</h3><p class="pub-authors">{p.authors.map((a,i)=><>{i>0&&', '}{a.self?<span class="pub-self">{a.name}</span>:a.name}</>)}</p>
       <p class="pub-metadata">{[p.volume&&`Vol. ${p.volume}`,p.number&&`No. ${p.number}`,p.pages&&`p. ${p.pages}`,p.date&&dateLabel(p.date)].filter(Boolean).join(' · ')}</p>
-      <div class="pub-links">{p.pdf&&<a href={href(p.pdf)}><Icon name="file-earmark-pdf"/> Read paper</a>}{p.doi&&<a href={`https://doi.org/${p.doi}`}>DOI <Icon name="arrow-up-right"/></a>}{p.url&&<a href={p.url}>Publisher <Icon name="arrow-up-right"/></a>}{p.cnki&&<a href={p.cnki}>CNKI <Icon name="arrow-up-right"/></a>}<button data-copy={p.bibtex}><Icon name="clipboard"/> Copy BibTeX</button><a href={href('/publications.bib')}><Icon name="download"/> Download .bib</a></div>
+      <div class="pub-links">{p.pdf&&<a href={href(p.pdf)}><Icon name="file-earmark-pdf"/> Read paper</a>}{p.doi&&<a href={doiHref(p)}>DOI <Icon name="arrow-up-right"/></a>}{p.url&&<a href={p.url}>Publisher <Icon name="arrow-up-right"/></a>}{p.cnki&&<a href={p.cnki}>CNKI <Icon name="arrow-up-right"/></a>}<button data-copy={p.bibtex}><Icon name="clipboard"/> Copy BibTeX</button><a href={href('/publications.bib')}><Icon name="download"/> Download .bib</a></div>
       {p.abstract&&<details><summary>Abstract</summary><p>{p.abstract}</p></details>}
       {p.gbt&&<details><summary>Original citation</summary><p lang="zh">{p.gbt}</p></details>}
     </div>

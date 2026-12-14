@@ -385,6 +385,7 @@ Standard BibTeX fields include title, author, year, journal/booktitle, volume, n
 - `pdf`: filename under `/assets/pdf/`, absolute local path, or external URL.
 - `preview`: filename under `/assets/img/publication_preview/`.
 - `abstract`, `abbr`, `journal_url`, `date`, `cnki` and `gbt`: abstract, venue details, release date and original citation links/text.
+- `doi_pending = {true}`: the publisher has assigned the `doi` but not registered it yet, so `doi.org` still answers 404. The DOI link then opens `/doi/`, which checks `doi.org` in the visitor's browser and forwards to the paper as soon as the DOI resolves; until then it explains the wait and links the PDF. Remove the field once the DOI works.
 
 Use the same `home` metadata as Markdown records to curate homepage papers; see [Publications on homepages](#publications-on-homepages) for boolean and mode-specific BibTeX examples. The complete bibliography remains available independently of homepage selection.
 
