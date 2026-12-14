@@ -223,13 +223,14 @@ test('publications use the shared home metadata and retain every archive record'
   const fixture=mkdtempSync(join(tmpdir(),'academic-casual-'));
   try{
     cpSync('examples/einstein',fixture,{recursive:true});
+    const site=parse(readFileSync(join(fixture,'site.config.yaml'),'utf8'));site.identity.aliases=['JR Smith'];writeFileSync(join(fixture,'site.config.yaml'),stringify(site));
     writeFileSync(join(fixture,'content/publications.bib'),[
       '@article{chosen,title={Chosen},author={Einstein, Albert and Other, A.},year={2026},journal={Signals \\& Systems},pages={82--87},publisher={IEEE},abstract={Long text},pdf={https://example.org/paper.pdf},note={DOI pending},home={true}}',
-      '@article{unselected,title={Unselected},author={Author},year={2025},home={false}}',
+      '@article{unselected,title={Unselected},author={Smith, J. R. and Smith, J.R. and Smith, Jane},year={2025},home={false}}',
       '@article{unmarked,title={Unmarked},author={Author},year={2023}}',
       '@article{scoped,title={Scoped},author={Author},year={2027},home={{"academic":{"order":1},"casual":false}}}',
     ].join('\n'));
-    const script="import('./src/lib/content.ts').then(m=>process.stdout.write(JSON.stringify({all:m.publications.map(p=>p.id),home:m.homePublications('academic').map(p=>p.id),casual:m.homePublications('casual').map(p=>p.id),copy:m.publications.find(p=>p.id==='chosen').bibtex,shown:m.publications.find(p=>p.id==='chosen')})))";
+    const script="import('./src/lib/content.ts').then(m=>process.stdout.write(JSON.stringify({all:m.publications.map(p=>p.id),home:m.homePublications('academic').map(p=>p.id),casual:m.homePublications('casual').map(p=>p.id),copy:m.publications.find(p=>p.id==='chosen').bibtex,shown:m.publications.find(p=>p.id==='chosen'),initials:m.publications.find(p=>p.id==='unselected').authors})))";
     const result=spawnSync(process.execPath,['--import','tsx','-e',script],{env:{...process.env,SITE_CONTENT_ROOT:fixture},encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);
     const parsed=JSON.parse(result.stdout);
@@ -241,6 +242,7 @@ test('publications use the shared home metadata and retain every archive record'
     assert.equal(parsed.shown.pages,'82–87');
     assert.deepEqual(parsed.shown.authors,[{name:'Albert Einstein',self:true},{name:'A. Other',self:false}]);
     assert.equal(parsed.shown.author,'Albert Einstein, A. Other');
+    assert.deepEqual(parsed.initials.map((a:{self:boolean})=>a.self),[true,true,false]);
     assert.equal(parsed.copy,'@article{chosen,\n  title={Chosen},\n  author={Einstein, Albert and Other, A.},\n  journal={Signals \\& Systems},\n  pages={82--87},\n  year={2026},\n  publisher={IEEE}\n}');
   }finally{rmSync(fixture,{recursive:true,force:true});}
 });

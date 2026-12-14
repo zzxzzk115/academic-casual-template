@@ -70,9 +70,10 @@ export function homeSections(mode: Mode) {
 }
 const bibFile = safeFile(contentRoot, 'content/publications.bib');
 export const bibliography = existsSync(bibFile) ? readFileSync(bibFile, 'utf8').replace(/^---\s*\n---\s*\n/, '') : '';
-// The site owner's name (identity.name and identity.aliases) is marked in author lists; case, spaces and periods
-// are ignored, so "Zhang, K." does not match but "Kexuan Zhang" and "kexuan  zhang" do.
-const nameKey = (name: string) => name.toLowerCase().replace(/[.\s]+/g, ' ').trim();
+// The site owner's name (identity.name and identity.aliases) is marked in author lists. Case, spaces and periods are
+// removed before comparing, so "JR Smith", "J.R. Smith" and "J. R. Smith" match each other; "Zhang, K." still does not
+// match "Kexuan Zhang" (add it to identity.aliases if needed).
+const nameKey = (name: string) => name.toLowerCase().replace(/[.\s]+/g, '');
 const ownNames = new Set([config.identity.name, ...config.identity.aliases].map(nameKey));
 const clean = (text = '') => text.replace(/[{}]/g, '').replace(/\\([&%$#_])/g, '$1');
 // Exported BibTeX (copy button and /publications.bib) follows Google Scholar's citation format: only the citation
