@@ -70,12 +70,18 @@ export function homeSections(mode: Mode) {
 }
 const bibFile = safeFile(contentRoot, 'content/publications.bib');
 export const bibliography = existsSync(bibFile) ? readFileSync(bibFile, 'utf8').replace(/^---\s*\n---\s*\n/, '') : '';
-const clean = (text = '') => text.replace(/[{}]/g, '');
+const clean = (text = '') => text.replace(/[{}]/g, '').replace(/\\([&%$#_])/g, '$1');
+// Exported BibTeX (copy button and /publications.bib) follows Google Scholar's citation format: only the citation
+// fields, in Scholar's order, written as key={value}. Presentation fields (abstract, pdf, preview, home, ...) stay in
+// content/publications.bib for the site but are not part of the citation.
+const citationFields = ['title','author','journal','booktitle','school','institution','volume','number','pages','year','organization','publisher'];
+export const citationBibtex = (type: string, key: string, tags: Record<string,string>) =>
+  `@${type.toLowerCase()}{${key},\n${citationFields.filter(k => tags[k]).map(k => `  ${k}={${tags[k]}}`).join(',\n')}\n}`;
 export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p => p.citationKey).map(p => {
   const t = p.entryTags;
   if ('selected' in t) throw new Error(`Replace selected with home metadata: ${p.citationKey}`);
   const pdf = t.pdf ? (t.pdf.startsWith('/') || /^https?:/.test(t.pdf) ? t.pdf : `/assets/pdf/${t.pdf}`) : undefined;
-  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), author: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');return parts.length===2?`${parts[1]} ${parts[0]}`:name;}).join(', '), year: t.year, venue: t.journal || t.booktitle || '', abstract: clean(t.abstract), doi: t.doi, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages,url:t.url,cnki:t.cnki,gbt:clean(t.gbt),date:t.date,bibtex: `@${p.entryType}{${p.citationKey},\n${Object.entries(t).filter(([k]) => !['home','preview','pdf','selected','bibtex_show','abbr','cnki','gbt','journal_url'].includes(k)).map(([k,v]) => `  ${k} = {${v}}`).join(',\n')}\n}` };
+  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), author: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');return parts.length===2?`${parts[1]} ${parts[0]}`:name;}).join(', '), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
 }).sort((a,b) => b.year.localeCompare(a.year));
 
 export function homePublications(mode: Mode='academic') {
