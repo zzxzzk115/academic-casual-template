@@ -224,7 +224,7 @@ test('publications use the shared home metadata and retain every archive record'
   try{
     cpSync('examples/einstein',fixture,{recursive:true});
     writeFileSync(join(fixture,'content/publications.bib'),[
-      '@article{chosen,title={Chosen},author={Author and Other, A.},year={2026},journal={Signals \\& Systems},pages={82--87},publisher={IEEE},abstract={Long text},pdf={https://example.org/paper.pdf},note={DOI pending},home={true}}',
+      '@article{chosen,title={Chosen},author={Einstein, Albert and Other, A.},year={2026},journal={Signals \\& Systems},pages={82--87},publisher={IEEE},abstract={Long text},pdf={https://example.org/paper.pdf},note={DOI pending},home={true}}',
       '@article{unselected,title={Unselected},author={Author},year={2025},home={false}}',
       '@article{unmarked,title={Unmarked},author={Author},year={2023}}',
       '@article{scoped,title={Scoped},author={Author},year={2027},home={{"academic":{"order":1},"casual":false}}}',
@@ -239,7 +239,9 @@ test('publications use the shared home metadata and retain every archive record'
     assert.doesNotMatch(parsed.copy,/home\s*=/);
     assert.equal(parsed.shown.venue,'Signals & Systems');
     assert.equal(parsed.shown.pages,'82–87');
-    assert.equal(parsed.copy,'@article{chosen,\n  title={Chosen},\n  author={Author and Other, A.},\n  journal={Signals \\& Systems},\n  pages={82--87},\n  year={2026},\n  publisher={IEEE}\n}');
+    assert.deepEqual(parsed.shown.authors,[{name:'Albert Einstein',self:true},{name:'A. Other',self:false}]);
+    assert.equal(parsed.shown.author,'Albert Einstein, A. Other');
+    assert.equal(parsed.copy,'@article{chosen,\n  title={Chosen},\n  author={Einstein, Albert and Other, A.},\n  journal={Signals \\& Systems},\n  pages={82--87},\n  year={2026},\n  publisher={IEEE}\n}');
   }finally{rmSync(fixture,{recursive:true,force:true});}
 });
 
