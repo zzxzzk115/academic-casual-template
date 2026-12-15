@@ -54,15 +54,22 @@ async function open(root: HTMLElement) {
   if (!src) {
     // Generic reader (/read/?file=/path/to/file.pdf): open only PDFs on this site.
     const file = new URLSearchParams(location.search).get('file') || '';
-    const url = /^\/[^/\\]/.test(file) && /\.pdf$/i.test(file) && !file.split('/').includes('..') ? new URL(root.dataset.base!.replace(/\/$/, '') + file, location.href) : null;
+    const url = /^\/[^/\\]/.test(file) && /\.pdf$/i.test(file) && !file.split('/').includes('..') ? new URL(root.dataset.base!.replace(/\/$/, '') + file.split('/').map(encodeURIComponent).join('/'), location.href) : null;
     if (!url || url.origin !== location.origin) { status.textContent = 'This link does not point to a PDF on this site.'; return; }
     src = url.pathname;
-    const title = (JSON.parse(root.dataset.titles || '{}') as Record<string, string>)[file] || decodeURIComponent(file.split('/').pop()!);
+    const title = (JSON.parse(root.dataset.titles || '{}') as Record<string, string>)[file] || file.split('/').pop()!; // URLSearchParams has already decoded the name
     const heading = $<HTMLElement>('[data-pdf-title]');
     heading.textContent = title; heading.title = title;
     container.setAttribute('aria-label', `${title} (PDF)`);
     document.title = `${title} — ${document.title.split(' — ').pop()}`;
     root.querySelectorAll<HTMLAnchorElement>('[data-pdf-file]').forEach(link => { link.href = src!; });
+    // The Academic/Casual switch links are built from the path alone: carry the file and current page across.
+    document.querySelectorAll<HTMLAnchorElement>('[data-mode-link]').forEach(link => {
+      const target = new URL(link.href);
+      target.searchParams.set('file', file);
+      link.href = target.href;
+      link.addEventListener('click', () => { target.hash = location.hash; link.href = target.href; });
+    });
     const from = document.referrer && new URL(document.referrer);
     if (from && from.origin === location.origin && from.pathname !== location.pathname) {
       $<HTMLAnchorElement>('[data-pdf-back]').href = from.href;
