@@ -264,17 +264,18 @@ test('the PDF reader serves site-hosted PDFs only when enabled',()=>{
     ].join('\n'));
     const setSite=(change:(site:any)=>void)=>{const site=parse(readFileSync(join(fixture,'site.config.yaml'),'utf8'));change(site);writeFileSync(join(fixture,'site.config.yaml'),stringify(site));};
     setSite(site=>{site.identity.cv='/assets/pdf/cv.pdf';});
-    const script="Promise.all([import('./src/lib/content.ts'),import('./src/lib/markdown.ts')]).then(([m,md])=>process.stdout.write(JSON.stringify({reader:m.readerPublications.map(p=>p.id),links:m.publications.filter(p=>p.pdf).map(p=>m.paperHref(p)),pending:m.pendingDois['10.1109/tvcg.2026.1234567'].pdf,other:['/assets/pdf/local.pdf#page=2','/assets/pdf/cv.pdf','/assets/pdf/My File.pdf#page=3','/projects/','https://example.org/x.pdf'].map(p=>m.linkHref(p)),markdown:md.renderMarkdown('[CV](/assets/pdf/cv.pdf) ![x](/assets/img/x.png)'),titles:m.readerTitles})))";
+    const script="Promise.all([import('./src/lib/content.ts'),import('./src/lib/markdown.ts')]).then(([m,md])=>process.stdout.write(JSON.stringify({reader:m.readerPublications.map(p=>p.id),links:m.publications.filter(p=>p.pdf).map(p=>m.paperHref(p)),pending:m.pendingDois['10.1109/tvcg.2026.1234567'].pdf,other:['/assets/pdf/local.pdf#page=2','/assets/pdf/cv.pdf','/assets/pdf/My File.pdf#page=3','/projects/','https://example.org/x.pdf','/assets/pdf/My%20File.pdf','/assets/pdf/100%complete.pdf'].map(p=>m.linkHref(p)),markdown:md.renderMarkdown('[CV](/assets/pdf/cv.pdf) [Spaced](</assets/pdf/My File.pdf>) ![x](/assets/img/x.png)'),titles:m.readerTitles})))";
     const run=()=>{const result=spawnSync(process.execPath,['--import','tsx','-e',script],{env:{...process.env,SITE_CONTENT_ROOT:fixture},encoding:'utf8'});assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout);};
     const off=run();
-    assert.deepEqual({reader:off.reader,links:off.links,pending:off.pending,other:off.other,titles:off.titles},{reader:[],links:['/assets/pdf/local.pdf','https://example.org/paper.pdf'],pending:'/assets/pdf/local.pdf',other:['/assets/pdf/local.pdf#page=2','/assets/pdf/cv.pdf','/assets/pdf/My File.pdf#page=3','/projects/','https://example.org/x.pdf'],titles:{}});
+    assert.deepEqual({reader:off.reader,links:off.links,pending:off.pending,other:off.other,titles:off.titles},{reader:[],links:['/assets/pdf/local.pdf','https://example.org/paper.pdf'],pending:'/assets/pdf/local.pdf',other:['/assets/pdf/local.pdf#page=2','/assets/pdf/cv.pdf','/assets/pdf/My File.pdf#page=3','/projects/','https://example.org/x.pdf','/assets/pdf/My%20File.pdf','/assets/pdf/100%complete.pdf'],titles:{}});
     assert.match(off.markdown,/href="\/assets\/pdf\/cv\.pdf"/);
-    const expected={reader:['local'],links:['/read/local/','https://example.org/paper.pdf'],pending:'/read/local/',other:['/read/local/#page=2','/read/?file=/assets/pdf/cv.pdf','/read/?file=/assets/pdf/My%20File.pdf#page=3','/projects/','https://example.org/x.pdf'],titles:{'/assets/pdf/cv.pdf':'CV'}};
+    const expected={reader:['local'],links:['/read/local/','https://example.org/paper.pdf'],pending:'/read/local/',other:['/read/local/#page=2','/read/?file=/assets/pdf/cv.pdf','/read/?file=/assets/pdf/My%20File.pdf#page=3','/projects/','https://example.org/x.pdf','/read/?file=/assets/pdf/My%20File.pdf','/read/?file=/assets/pdf/100%25complete.pdf'],titles:{'/assets/pdf/cv.pdf':'CV'}};
     for(const enable of [(site:any)=>{site.pdfReader=true;},(site:any)=>{delete site.pdfReader;site.publications={reader:true};}]){
       setSite(enable);
       const on=run();
       assert.deepEqual({reader:on.reader,links:on.links,pending:on.pending,other:on.other,titles:on.titles},expected);
       assert.match(on.markdown,/href="\/read\/\?file=\/assets\/pdf\/cv\.pdf"/);
+      assert.match(on.markdown,/href="\/read\/\?file=\/assets\/pdf\/My%20File\.pdf"/);
       assert.match(on.markdown,/src="\/assets\/img\/x\.png"/);
     }
   }finally{rmSync(fixture,{recursive:true,force:true});}

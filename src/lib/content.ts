@@ -99,17 +99,21 @@ export const readerEnabled = config.pdfReader || config.publications.reader;
 export const readerPublications = readerEnabled ? publications.filter(p => p.pdf?.startsWith('/')) : [];
 export const paperHref = (p: Publication) => readerPublications.includes(p) ? href(`/read/${p.id}/`) : href(p.pdf!);
 const sitePdf = (path: string) => path.startsWith('/') && !path.startsWith('//') && /\.pdf$/i.test(path.split(/[?#]/, 1)[0]);
+// The file a local link points to, as a plain path: a link may arrive percent-encoded (Markdown encodes spaces and
+// non-ASCII names) or not, so decode valid escapes once and keep a path with a literal % as written.
+const pdfFile = (path: string) => { const file = path.split(/[?#]/, 1)[0]; try { return decodeURI(file); } catch { return file; } };
 // Link target for a local path: site PDFs go to the reader when it is enabled, everything else is unchanged.
 export function linkHref(path: string, mode?: Mode): string {
   if (!readerEnabled || !sitePdf(path)) return href(path, mode);
-  const paper = readerPublications.find(p => p.pdf === path.split(/[?#]/, 1)[0]);
+  const file = pdfFile(path);
+  const paper = readerPublications.find(p => pdfFile(p.pdf!) === file);
   const hash = path.includes('#') ? path.slice(path.indexOf('#')) : '';
-  return paper ? `${href(`/read/${paper.id}/`)}${hash}` : `${href('/read/')}?file=${encodeURIComponent(path.split(/[?#]/, 1)[0]).replace(/%2F/g, '/')}${hash}`;
+  return paper ? `${href(`/read/${paper.id}/`)}${hash}` : `${href('/read/')}?file=${encodeURIComponent(file).replace(/%2F/g, '/')}${hash}`;
 }
-// Titles the generic reader shows for PDFs the site links to; other files show their file name.
+// Titles the generic reader shows for PDFs the site links to (keyed by plain path); other files show their file name.
 export const readerTitles: Record<string, string> = readerEnabled ? Object.fromEntries([
-  ...cvDownloads.filter(doc => sitePdf(doc.href)).map(doc => [doc.href, doc.label]),
-  ...projects.flatMap(p => p.links.filter(link => sitePdf(link.href)).map(link => [link.href.split(/[?#]/, 1)[0], `${p.title} — ${link.label}`])),
+  ...cvDownloads.filter(doc => sitePdf(doc.href)).map(doc => [pdfFile(doc.href), doc.label]),
+  ...projects.flatMap(p => p.links.filter(link => sitePdf(link.href)).map(link => [pdfFile(link.href), `${p.title} — ${link.label}`])),
 ]) : {};
 export const pendingDois = Object.fromEntries(publications.filter(p => p.doi && p.doiPending).map(p => [p.doi!.toLowerCase(), { id: p.id, title: p.title, pdf: p.pdf ? paperHref(p) : undefined }]));
 
