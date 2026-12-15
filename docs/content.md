@@ -383,13 +383,24 @@ Set top-level `toc: false` in `site.config.yaml` to disable it site-wide; a Mark
 Standard BibTeX fields include title, author, year, journal/booktitle, volume, number, pages, DOI and URL. Optional presentation fields include:
 
 - `pdf`: filename under `/assets/pdf/`, absolute local path, or external URL.
-- `preview`: filename under `/assets/img/publication_preview/`.
+- `preview`: filename under `/assets/img/publication_preview/`. Publications are shown as cards like projects, with the preview whole (scaled down to at most 260 pixels tall, never cropped). The preview and the title open the paper: the PDF (or the built-in reader below), else the DOI, else `url`. With an odd number of papers the first card spans the row, preview beside the text.
 - `abstract`, `abbr`, `journal_url`, `date`, `cnki` and `gbt`: abstract, venue details, release date and original citation links/text.
 - `doi_pending = {true}`: the publisher has assigned the `doi` but not registered it yet, so `doi.org` still answers 404. The DOI link then opens `/doi/`, which checks `doi.org` in the visitor's browser and forwards to the paper as soon as the DOI resolves; until then it explains the wait and links the PDF. Remove the field once the DOI works.
 
 Use the same `home` metadata as Markdown records to curate homepage papers; see [Publications on homepages](#publications-on-homepages) for boolean and mode-specific BibTeX examples. The complete bibliography remains available independently of homepage selection.
 
 Author lists underline the site owner: any author whose name matches `identity.name` or one of `identity.aliases` (for example another spelling or a name in another script), ignoring case, spaces and periods (so `JR Smith`, `J.R. Smith` and `J. R. Smith` match). Each citation key becomes an anchor on `/publications/`. The site provides a BibTeX copy button and `/publications.bib` download. Both export citations in Google Scholar's format: only title, author, journal/booktitle, school, institution, volume, number, pages, year, organization and publisher, in that order, as `key={value}`. Presentation fields such as `abstract`, `pdf`, `preview`, `home` and `note` are used by the site but left out of the exported citation. Use a Scholar-style key such as `einstein1905electrodynamics` (first author's surname, year, first title word). Set `hero.enabled: false` to omit the sampling illustration; publication previews remain independent.
+
+### Built-in PDF reader
+
+Set `publications.reader: true` in `site.config.yaml` to open site-hosted PDFs (a `pdf` filename or absolute local path) in a reader at `/read/<citation-key>/` instead of the browser's own viewer. External PDF URLs keep their direct link. The schema defaults to `false`.
+
+```yaml
+publications:
+  reader: true
+```
+
+The reader uses PDF.js. It requests byte ranges of the file, so it shows the first page without downloading the whole PDF and loads other pages as they scroll into view; this needs a host that answers HTTP `Range` requests, as GitHub Pages does, and is fastest with a linearized ("fast web view") PDF. Links inside the paper work: citations and cross-references jump within the reader, web links open in a new tab. The toolbar has page navigation, zoom, fit to width, a link to the original file and a download button, and `#page=N` in the address opens a given page. PDF.js's CMaps, standard fonts and image decoders are copied to `/pdfjs/` so the reader needs no CDN. The `/doi/` page links to the reader too.
 
 ## External blog
 

@@ -92,7 +92,11 @@ export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p 
 // DOIs the publisher has assigned but not registered yet (doi_pending = {true}) link to /doi/, which forwards to
 // doi.org as soon as the DOI resolves and explains the wait until then.
 export const doiHref = (p: Publication) => p.doiPending ? href(`/doi/?doi=${encodeURIComponent(p.doi!)}`) : `https://doi.org/${p.doi}`;
-export const pendingDois = Object.fromEntries(publications.filter(p => p.doi && p.doiPending).map(p => [p.doi!.toLowerCase(), { id: p.id, title: p.title, pdf: p.pdf ? href(p.pdf) : undefined }]));
+// With publications.reader enabled, a PDF hosted on the site opens in the built-in reader at /read/<key>/, which
+// fetches only the byte ranges of the pages being viewed. External PDFs keep their direct link.
+export const readerPublications = config.publications.reader ? publications.filter(p => p.pdf?.startsWith('/')) : [];
+export const paperHref = (p: Publication) => readerPublications.includes(p) ? href(`/read/${p.id}/`) : href(p.pdf!);
+export const pendingDois = Object.fromEntries(publications.filter(p => p.doi && p.doiPending).map(p => [p.doi!.toLowerCase(), { id: p.id, title: p.title, pdf: p.pdf ? paperHref(p) : undefined }]));
 
 export function homePublications(mode: Mode='academic') {
   return homeEntries(publications,mode);
