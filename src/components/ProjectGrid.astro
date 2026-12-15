@@ -1,5 +1,5 @@
 ---
-import { config, href, type Entry, type Mode } from '../lib/content';
+import { config, href, linkHref, type Entry, type Mode } from '../lib/content';
 import Icon from './Icon.astro';
 interface Props { entries:Entry[]; mode?:Mode; filters?:boolean; featured?:boolean; }
 const {entries,mode='academic',filters=false,featured=false}=Astro.props;
@@ -18,7 +18,7 @@ const collectionLabel=`${featured?'featured ':''}${(config.sectionLabels.project
       <div class="project-copy">
       <div class="project-meta">{p.tags.slice(0,2).join(' / ') || p.category}</div>
       <h3><a href={href(p.legacyPath,mode)}>{p.title}</a></h3><p>{p.description}</p>
-      {p.status&&<p class="project-status">{p.status}</p>}{p.links.length>0&&<div class="project-links">{p.links.map(link=><a href={href(link.href)}>{link.icon&&<Icon name={link.icon}/>} {link.label}</a>)}</div>}
+      {p.status&&<p class="project-status">{p.status}</p>}{p.links.length>0&&<div class="project-links">{p.links.map(link=><a href={linkHref(link.href)}>{link.icon&&<Icon name={link.icon}/>} {link.label}</a>)}</div>}
       </div>
     </article>)}
   </div>

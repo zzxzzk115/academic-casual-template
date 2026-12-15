@@ -1,0 +1,345 @@
+---
+// The built-in PDF reader. PDF.js asks the server for byte ranges, so the first page shows after the file's first
+// chunks arrive (at once for a linearized PDF) and other pages load as they scroll into view. Links inside the
+// document work; the original file is one click away. Without `src`, the reader opens /read/?file=<site path>.
+import Icon from './Icon.astro';
+import {href} from '../lib/content';
+interface Props { title?: string; src?: string; back: {href: string; label: string}; titles?: Record<string, string>; }
+const {title='PDF', src, back, titles}=Astro.props;
+---
+<div class="pdf-reader" data-pdf-reader data-src={src} data-base={href('/')} data-titles={titles&&JSON.stringify(titles)} data-assets={href('/pdfjs/')}>
+  <div class="pdf-toolbar">
+    <button type="button" class="pdf-sidebar-toggle" data-pdf-sidebar-toggle aria-label="Show outline and pages" title="Outline and pages" aria-expanded="false" aria-controls="pdf-sidebar" disabled><Icon name="list-ul"/></button>
+    <a class="pdf-back" href={back.href} aria-label={`Back to ${back.label}`} data-pdf-back><Icon name="arrow-left"/><span data-pdf-back-label> {back.label}</span></a>
+    <h1 class="pdf-title" title={title} data-pdf-title>{title}</h1>
+    <div class="pdf-controls">
+      <div class="pdf-group">
+        <button type="button" data-pdf-prev aria-label="Previous page" disabled><Icon name="chevron-up"/></button>
+        <label class="pdf-page"><input data-pdf-page type="number" min="1" value="1" inputmode="numeric" aria-label="Page number" disabled/><span>/ <span data-pdf-pages>–</span></span></label>
+        <button type="button" data-pdf-next aria-label="Next page" disabled><Icon name="chevron-down"/></button>
+      </div>
+      <div class="pdf-group">
+        <button type="button" data-pdf-zoom-out aria-label="Zoom out" disabled><Icon name="magnifying-glass-minus"/></button>
+        <button type="button" class="pdf-scale" data-pdf-fit aria-label="Fit to width" title="Fit to width" disabled><span data-pdf-scale>Fit</span></button>
+        <button type="button" data-pdf-zoom-in aria-label="Zoom in" disabled><Icon name="magnifying-glass-plus"/></button>
+      </div>
+      <div class="pdf-group">
+        <button type="button" data-pdf-search aria-label="Search in document" title="Search (Ctrl+F)" aria-expanded="false" aria-controls="pdf-find" disabled><Icon name="search"/></button>
+        <a href={src} data-pdf-file target="_blank" rel="noopener" title="Open the original PDF"><Icon name="arrow-up-right"/><span> Original</span></a>
+        <a href={src} data-pdf-file download aria-label="Download PDF" title="Download PDF"><Icon name="download"/></a>
+      </div>
+    </div>
+  </div>
+  <form class="pdf-find" id="pdf-find" data-pdf-find role="search" hidden>
+    <input type="search" data-pdf-query placeholder="Search in document" aria-label="Search in document" autocomplete="off" enterkeyhint="search"/>
+    <span class="pdf-find-count" data-pdf-count role="status" aria-live="polite"></span>
+    <div class="pdf-group">
+      <button type="button" data-pdf-find-prev aria-label="Previous match" title="Previous match (Shift+Enter)"><Icon name="chevron-up"/></button>
+      <button type="submit" data-pdf-find-next aria-label="Next match" title="Next match (Enter)"><Icon name="chevron-down"/></button>
+      <button type="button" data-pdf-find-close aria-label="Close search" title="Close (Esc)"><Icon name="x-lg"/></button>
+    </div>
+  </form>
+  <div class="pdf-stage">
+    <aside class="pdf-sidebar" id="pdf-sidebar" data-pdf-sidebar aria-label="Document navigation" hidden>
+      <div class="pdf-tabs" role="tablist">
+        <button type="button" role="tab" id="pdf-tab-outline" aria-controls="pdf-outline" aria-selected="true" data-pdf-tab="outline">Outline</button>
+        <button type="button" role="tab" id="pdf-tab-pages" aria-controls="pdf-pages" aria-selected="false" data-pdf-tab="pages">Pages</button>
+      </div>
+      <nav class="pdf-outline" id="pdf-outline" role="tabpanel" aria-labelledby="pdf-tab-outline" data-pdf-outline></nav>
+      <div class="pdf-thumbs" id="pdf-pages" role="tabpanel" aria-labelledby="pdf-tab-pages" data-pdf-thumbs hidden></div>
+    </aside>
+    <div class="pdf-container" data-pdf-container tabindex="0" aria-label={title?`${title} (PDF)`:'PDF'}><div class="pdfViewer"></div></div>
+    <p class="pdf-status" data-pdf-status role="status">Loading the first page…</p>
+  </div>
+  <noscript><p class="pdf-noscript">The reader needs JavaScript. {src?<a href={src}>Open the PDF</a>:'Open the PDF'} instead.</p></noscript>
+</div>
+<script>
+import 'pdfjs-dist/web/pdf_viewer.css';
+import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+const root = document.querySelector<HTMLElement>('[data-pdf-reader]');
+if (root) void open(root);
+
+async function open(root: HTMLElement) {
+  const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+  const status = $<HTMLElement>('[data-pdf-status]');
+  const container = $<HTMLDivElement>('[data-pdf-container]');
+  const pageInput = $<HTMLInputElement>('[data-pdf-page]');
+  const prev = $<HTMLButtonElement>('[data-pdf-prev]'), next = $<HTMLButtonElement>('[data-pdf-next]');
+  const zoomIn = $<HTMLButtonElement>('[data-pdf-zoom-in]'), zoomOut = $<HTMLButtonElement>('[data-pdf-zoom-out]');
+  const fit = $<HTMLButtonElement>('[data-pdf-fit]'), scaleLabel = $<HTMLElement>('[data-pdf-scale]');
+  const assets = root.dataset.assets!;
+  let src = root.dataset.src;
+  if (!src) {
+    // Generic reader (/read/?file=/path/to/file.pdf): open only PDFs on this site.
+    const file = new URLSearchParams(location.search).get('file') || '';
+    const url = /^\/[^/\\]/.test(file) && /\.pdf$/i.test(file) && !file.split('/').includes('..') ? new URL(root.dataset.base!.replace(/\/$/, '') + file.split('/').map(encodeURIComponent).join('/'), location.href) : null;
+    if (!url || url.origin !== location.origin) { status.textContent = 'This link does not point to a PDF on this site.'; return; }
+    src = url.pathname;
+    const title = (JSON.parse(root.dataset.titles || '{}') as Record<string, string>)[file] || file.split('/').pop()!; // URLSearchParams has already decoded the name
+    const heading = $<HTMLElement>('[data-pdf-title]');
+    heading.textContent = title; heading.title = title;
+    container.setAttribute('aria-label', `${title} (PDF)`);
+    document.title = `${title} — ${document.title.split(' — ').pop()}`;
+    root.querySelectorAll<HTMLAnchorElement>('[data-pdf-file]').forEach(link => { link.href = src!; });
+    // The Academic/Casual switch links are built from the path alone: carry the file and current page across.
+    document.querySelectorAll<HTMLAnchorElement>('[data-mode-link]').forEach(link => {
+      const target = new URL(link.href);
+      target.searchParams.set('file', file);
+      link.href = target.href;
+      link.addEventListener('click', () => { target.hash = location.hash; link.href = target.href; });
+    });
+    const from = document.referrer && new URL(document.referrer);
+    if (from && from.origin === location.origin && from.pathname !== location.pathname) {
+      $<HTMLAnchorElement>('[data-pdf-back]').href = from.href;
+      $<HTMLElement>('[data-pdf-back-label]').textContent = ' Back';
+      $<HTMLElement>('[data-pdf-back]').setAttribute('aria-label', 'Back');
+    }
+  }
+  // The viewer needs a container of known height: fill the window below the stage's top edge.
+  const sizeStage = () => root.style.setProperty('--pdf-top', `${Math.max(0, $<HTMLElement>('.pdf-stage').getBoundingClientRect().top + scrollY)}px`);
+  sizeStage();
+  try {
+    const pdfjs = await import('pdfjs-dist');
+    (globalThis as any).pdfjsLib = pdfjs; // pdf_viewer.mjs reads the library from this global
+    const { EventBus, PDFLinkService, PDFViewer, PDFFindController, FindState, LinkTarget } = await import('pdfjs-dist/web/pdf_viewer.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+    const eventBus = new EventBus();
+    const linkService = new PDFLinkService({ eventBus, externalLinkTarget: LinkTarget.BLANK, externalLinkRel: 'noopener noreferrer' });
+    const findController = new PDFFindController({ eventBus, linkService });
+    // PDF.js scrolls a match into view with the native scrollIntoView, which also scrolls the window and hides the
+    // toolbar: keep the window where it was.
+    const scrollMatch = findController.scrollMatchIntoView.bind(findController);
+    findController.scrollMatchIntoView = (match: Parameters<typeof scrollMatch>[0]) => { const x = scrollX, y = scrollY; scrollMatch(match); scrollTo(x, y); };
+    const viewer = new PDFViewer({ container, eventBus, linkService, findController });
+    linkService.setViewer(viewer);
+    let fitWidth = true;
+    const applyFit = () => { if (fitWidth) viewer.currentScaleValue = 'page-width'; };
+    eventBus.on('pagesinit', () => {
+      applyFit();
+      const hash = location.hash.slice(1);
+      if (hash) linkService.setHash(hash);
+    });
+    eventBus.on('pagerendered', () => { status.hidden = true; }, { once: true });
+    eventBus.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => {
+      pageInput.value = String(pageNumber);
+      prev.disabled = pageNumber <= 1;
+      next.disabled = pageNumber >= viewer.pagesCount;
+      history.replaceState(history.state, '', `#page=${pageNumber}`);
+    });
+    eventBus.on('scalechanging', ({ scale }: { scale: number }) => { scaleLabel.textContent = fitWidth ? 'Fit' : `${Math.round(scale * 100)}%`; });
+
+    const task = pdfjs.getDocument({
+      url: src,
+      disableAutoFetch: true, // fetch only what visible pages need
+      disableStream: true,
+      rangeChunkSize: 256 * 1024,
+      cMapUrl: `${assets}cmaps/`,
+      standardFontDataUrl: `${assets}standard_fonts/`,
+      wasmUrl: `${assets}wasm/`,
+      iccUrl: `${assets}iccs/`,
+    });
+    const doc = await task.promise;
+    viewer.setDocument(doc);
+    linkService.setDocument(doc, null);
+    $<HTMLElement>('[data-pdf-pages]').textContent = String(doc.numPages);
+    pageInput.max = String(doc.numPages);
+    for (const control of [pageInput, zoomIn, zoomOut, fit]) control.disabled = false;
+    next.disabled = doc.numPages <= 1;
+
+    prev.addEventListener('click', () => viewer.previousPage());
+    next.addEventListener('click', () => viewer.nextPage());
+    pageInput.addEventListener('change', () => {
+      const page = Math.min(doc.numPages, Math.max(1, Math.round(Number(pageInput.value)) || 1));
+      viewer.currentPageNumber = page;
+      pageInput.value = String(page);
+    });
+    zoomIn.addEventListener('click', () => { fitWidth = false; viewer.increaseScale(); });
+    zoomOut.addEventListener('click', () => { fitWidth = false; viewer.decreaseScale(); });
+    fit.addEventListener('click', () => { fitWidth = true; applyFit(); });
+    // Search: PDF.js extracts each page's text on demand and highlights every match.
+    const searchButton = $<HTMLButtonElement>('[data-pdf-search]');
+    const findBar = $<HTMLFormElement>('[data-pdf-find]');
+    const query = $<HTMLInputElement>('[data-pdf-query]');
+    const count = $<HTMLElement>('[data-pdf-count]');
+    const find = (type: string, findPrevious = false) => eventBus.dispatch('find', { source: null, type, query: query.value, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious, matchDiacritics: false });
+    const openFind = () => {
+      findBar.hidden = false; searchButton.setAttribute('aria-expanded', 'true'); sizeStage();
+      query.focus({ preventScroll: true }); query.select();
+      if (query.value) find('again');
+    };
+    const closeFind = () => {
+      findBar.hidden = true; searchButton.setAttribute('aria-expanded', 'false'); sizeStage();
+      eventBus.dispatch('findbarclose', { source: null });
+      container.focus({ preventScroll: true });
+    };
+    searchButton.disabled = false;
+    searchButton.addEventListener('click', () => findBar.hidden ? openFind() : closeFind());
+    query.addEventListener('input', () => { if (query.value) find(''); else { count.textContent = ''; eventBus.dispatch('findbarclose', { source: null }); } });
+    findBar.addEventListener('submit', event => { event.preventDefault(); if (query.value) find('again'); });
+    query.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); if (query.value) find('again', true); }
+      else if (event.key === 'Escape') { event.preventDefault(); closeFind(); }
+    });
+    $<HTMLButtonElement>('[data-pdf-find-prev]').addEventListener('click', () => { if (query.value) find('again', true); });
+    $<HTMLButtonElement>('[data-pdf-find-close]').addEventListener('click', closeFind);
+    const showCount = ({ current, total }: { current: number; total: number }, state?: number) => {
+      count.textContent = !query.value ? '' : state === FindState.PENDING && !total ? 'Searching…' : total ? `${current} of ${total}` : state === FindState.PENDING ? 'Searching…' : 'No matches';
+    };
+    eventBus.on('updatefindmatchescount', ({ matchesCount }: { matchesCount: { current: number; total: number } }) => showCount(matchesCount));
+    eventBus.on('updatefindcontrolstate', ({ state, matchesCount }: { state: number; matchesCount: { current: number; total: number } }) => showCount(matchesCount, state));
+    // Sidebar: the document's outline (bookmarks) and page thumbnails, each rendered only when scrolled into view.
+    const sidebar = $<HTMLElement>('[data-pdf-sidebar]');
+    const sidebarToggle = $<HTMLButtonElement>('[data-pdf-sidebar-toggle]');
+    const stage = $<HTMLElement>('.pdf-stage');
+    const outlinePanel = $<HTMLElement>('[data-pdf-outline]');
+    const thumbsPanel = $<HTMLElement>('[data-pdf-thumbs]');
+    const narrow = () => matchMedia('(max-width: 640px)').matches;
+    const setSidebar = (open: boolean) => {
+      sidebar.hidden = !open;
+      stage.classList.toggle('has-sidebar', open);
+      sidebarToggle.setAttribute('aria-expanded', String(open));
+      requestAnimationFrame(() => { applyFit(); viewer.update(); });
+    };
+    sidebarToggle.addEventListener('click', () => setSidebar(sidebar.hidden === true));
+    const showTab = (name: string) => {
+      for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-pdf-tab]')) tab.setAttribute('aria-selected', String(tab.dataset.pdfTab === name));
+      outlinePanel.hidden = name !== 'outline';
+      thumbsPanel.hidden = name !== 'pages';
+      const current = root.querySelector<HTMLElement>('.pdf-thumb[aria-current="page"]');
+      if (name === 'pages' && current) reveal(current);
+    };
+    for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-pdf-tab]')) tab.addEventListener('click', () => showTab(tab.dataset.pdfTab!));
+    const afterJump = () => { if (narrow()) setSidebar(false); };
+    // Scroll only the thumbnail list (scrollIntoView would also scroll the window).
+    const reveal = (thumb: HTMLElement) => {
+      const panel = thumbsPanel.getBoundingClientRect(), box = thumb.getBoundingClientRect();
+      if (box.top < panel.top) thumbsPanel.scrollTop += box.top - panel.top - 8;
+      else if (box.bottom > panel.bottom) thumbsPanel.scrollTop += box.bottom - panel.bottom + 8;
+    };
+
+    type OutlineItem = { title: string; dest: string | unknown[] | null; url: string | null; items: OutlineItem[]; bold?: boolean; italic?: boolean };
+    const outline = (await doc.getOutline().catch(() => null)) as OutlineItem[] | null;
+    const buildOutline = (items: OutlineItem[]): HTMLUListElement => {
+      const list = document.createElement('ul');
+      for (const item of items) {
+        const entry = document.createElement('li');
+        const link = document.createElement('a');
+        link.textContent = item.title;
+        if (item.bold) link.style.fontWeight = '650';
+        if (item.italic) link.style.fontStyle = 'italic';
+        if (item.url) { link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+        else {
+          link.href = typeof item.dest === 'string' ? `#${encodeURIComponent(item.dest)}` : '#';
+          link.addEventListener('click', event => { event.preventDefault(); if (item.dest) void linkService.goToDestination(item.dest as any); afterJump(); });
+        }
+        entry.append(link);
+        if (item.items?.length) entry.append(buildOutline(item.items));
+        list.append(entry);
+      }
+      return list;
+    };
+    if (outline?.length) outlinePanel.append(buildOutline(outline));
+    else outlinePanel.append(Object.assign(document.createElement('p'), { className: 'pdf-sidebar-empty', textContent: 'This document has no outline.' }));
+
+    const firstPage = await doc.getPage(1);
+    const ratio = firstPage.getViewport({ scale: 1 }).height / firstPage.getViewport({ scale: 1 }).width;
+    const thumbs: HTMLButtonElement[] = [];
+    const drawThumb = async (thumb: HTMLButtonElement) => {
+      if (thumb.dataset.drawn) return;
+      thumb.dataset.drawn = 'true';
+      const page = await doc.getPage(Number(thumb.dataset.page));
+      const width = 132, scale = width / page.getViewport({ scale: 1 }).width;
+      const viewport = page.getViewport({ scale: scale * Math.min(2, devicePixelRatio || 1) });
+      const canvas = thumb.querySelector('canvas')!;
+      canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+      canvas.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
+      await page.render({ canvas, viewport }).promise;
+    };
+    const observer = new IntersectionObserver(entries => { for (const entry of entries) if (entry.isIntersecting) void drawThumb(entry.target as HTMLButtonElement); }, { root: thumbsPanel, rootMargin: '200px 0px' });
+    for (let page = 1; page <= doc.numPages; page++) {
+      const thumb = document.createElement('button');
+      thumb.type = 'button'; thumb.className = 'pdf-thumb'; thumb.dataset.page = String(page);
+      thumb.setAttribute('aria-label', `Page ${page}`);
+      const canvas = document.createElement('canvas');
+      canvas.style.aspectRatio = `1 / ${ratio}`;
+      thumb.append(canvas, Object.assign(document.createElement('span'), { textContent: String(page) }));
+      thumb.addEventListener('click', () => { viewer.currentPageNumber = page; afterJump(); });
+      thumbsPanel.append(thumb); thumbs.push(thumb); observer.observe(thumb);
+    }
+    const markThumb = (page: number) => {
+      for (const thumb of thumbs) thumb.toggleAttribute('aria-current', false);
+      const current = thumbs[page - 1];
+      if (!current) return;
+      current.setAttribute('aria-current', 'page');
+      if (!thumbsPanel.hidden && !sidebar.hidden) reveal(current);
+    };
+    markThumb(viewer.currentPageNumber || 1);
+    eventBus.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => markThumb(pageNumber));
+    showTab(outline?.length ? 'outline' : 'pages');
+    sidebarToggle.disabled = false;
+    if (outline?.length && matchMedia('(min-width: 1100px)').matches) setSidebar(true);
+
+    // Ctrl/Cmd+F searches the whole document rather than only the pages the browser has rendered.
+    addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') { event.preventDefault(); openFind(); }
+    });
+
+    addEventListener('resize', () => { sizeStage(); applyFit(); });
+    addEventListener('hashchange', () => { const hash = location.hash.slice(1); if (hash) linkService.setHash(hash); });
+  } catch (error) {
+    console.error(error);
+    status.hidden = false;
+    status.replaceChildren('This PDF could not be shown here. ', Object.assign(document.createElement('a'), { href: src!, textContent: 'Open the original PDF' }), '.');
+  }
+}
+</script>
+
+<style is:global>
+.pdf-reader{--pdf-top:160px;width:100%;max-width:1440px;margin:0 auto;padding:0 20px}
+.pdf-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pdf-back{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:.9375rem}
+.pdf-title{flex:1 1 240px;min-width:0;margin:0;font-family:var(--sans);font-size:1rem;font-weight:650;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.pdf-group{display:flex;align-items:center;gap:2px}
+.pdf-group button,.pdf-group a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:34px;height:34px;padding:0 8px;border:1px solid transparent;border-radius:4px;background:none;color:var(--ink);font:inherit;font-size:.875rem;cursor:pointer;white-space:nowrap}
+.pdf-group button:hover:not(:disabled),.pdf-group a:hover{border-color:var(--line);background:var(--surface)}
+.pdf-group button:disabled{opacity:.4;cursor:default}
+.pdf-scale{min-width:56px!important;font-variant-numeric:tabular-nums}
+.pdf-page{display:inline-flex;align-items:center;gap:6px;font-size:.875rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.pdf-page input{width:3.4em;height:30px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);font:inherit;text-align:center;-moz-appearance:textfield}
+.pdf-page>span{white-space:nowrap}
+.pdf-page input::-webkit-inner-spin-button,.pdf-page input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.pdf-stage{position:relative;height:calc(100dvh - var(--pdf-top));min-height:360px;margin:0 -20px}
+.pdf-container{position:absolute;inset:0;overflow:auto;background:var(--surface);outline-offset:-3px}
+.pdf-container .pdfViewer{padding:12px 0}
+.pdf-container .pdfViewer .page{margin:0 auto 12px;border:0;box-shadow:0 1px 4px rgb(0 0 0 / .18)}
+.pdf-status{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);margin:0;padding:10px 16px;border-radius:4px;background:var(--paper);color:var(--muted);font-size:.9375rem;box-shadow:0 1px 4px rgb(0 0 0 / .12);text-align:center}
+.pdf-noscript{padding:20px 0}
+.pdf-sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid transparent;border-radius:4px;background:none;color:var(--ink);cursor:pointer}
+.pdf-sidebar-toggle:hover:not(:disabled),.pdf-sidebar-toggle[aria-expanded="true"],.pdf-group button[aria-expanded="true"]{border-color:var(--line);background:var(--surface)}
+.pdf-sidebar-toggle:disabled{opacity:.4;cursor:default}
+.pdf-find{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.pdf-find[hidden],.pdf-sidebar[hidden],.pdf-outline[hidden],.pdf-thumbs[hidden]{display:none}
+.pdf-find input{flex:0 1 320px;min-width:0;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);font:inherit;font-size:.9375rem}
+.pdf-find-count{flex:1 1 auto;min-width:0;color:var(--muted);font-size:.875rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pdf-sidebar{position:absolute;top:0;bottom:0;left:0;z-index:2;display:flex;flex-direction:column;width:var(--pdf-sidebar-width,260px);border-right:1px solid var(--line);background:var(--paper)}
+.pdf-stage.has-sidebar .pdf-container{left:var(--pdf-sidebar-width,260px)}
+.pdf-tabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+.pdf-tabs button{flex:1;height:30px;border:1px solid transparent;border-radius:4px;background:none;color:var(--muted);font:inherit;font-size:.875rem;cursor:pointer}
+.pdf-tabs button[aria-selected="true"]{border-color:var(--line);background:var(--surface);color:var(--ink)}
+.pdf-outline,.pdf-thumbs{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.pdf-outline{padding:8px 6px 16px}
+.pdf-outline ul{margin:0;padding:0;list-style:none}
+.pdf-outline ul ul{padding-left:14px}
+.pdf-outline a{display:block;padding:4px 8px;border-radius:4px;color:var(--ink);font-size:.875rem;line-height:1.45;text-decoration:none}
+.pdf-outline a:hover{background:var(--surface);color:var(--accent)}
+.pdf-sidebar-empty{padding:8px;color:var(--muted);font-size:.875rem}
+.pdf-thumbs{display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 8px}
+.pdf-thumb{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border:2px solid transparent;border-radius:4px;background:none;color:var(--muted);font:inherit;font-size:.8125rem;cursor:pointer}
+.pdf-thumb canvas{display:block;width:132px;height:auto;background:#fff;box-shadow:0 1px 3px rgb(0 0 0 / .2)}
+.pdf-thumb:hover{border-color:var(--line)}
+.pdf-thumb[aria-current="page"]{border-color:var(--accent);color:var(--ink)}
+.pdf-container .textLayer .highlight{border-radius:2px}
+@media (max-width:640px){.pdf-stage.has-sidebar .pdf-container{left:0}.pdf-sidebar{width:min(300px,85%);box-shadow:4px 0 16px rgb(0 0 0 / .18)}.pdf-find{gap:6px}.pdf-find input{flex:1 1 auto}.pdf-reader{padding:0 12px}.pdf-stage{margin:0 -12px}.pdf-toolbar{gap:6px 10px;padding:8px 0}.pdf-back span,.pdf-group a span{display:none}.pdf-title{flex:1 1 0;font-size:.9375rem}.pdf-controls{width:100%;flex-wrap:nowrap;justify-content:space-between;gap:2px}.pdf-group{gap:0}.pdf-group button,.pdf-group a{min-width:28px;height:32px;padding:0 3px}.pdf-scale{min-width:34px!important}.pdf-page{gap:4px}.pdf-page input{width:2.6em;padding:0 2px}}
+</style>

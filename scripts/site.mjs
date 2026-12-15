@@ -1,7 +1,7 @@
 import { spawnSync, execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
-import { readFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, copyFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [command = 'dev', ...args] = process.argv.slice(2);
@@ -34,8 +34,58 @@ if (command === 'build') {
   const { index } = await createIndex();
   const added = await index.addDirectory({ path: env.SITE_OUTPUT_ROOT, glob: '{index.html,casual/**/*.html,projects/**/*.html,publications/**/*.html,cv/**/*.html,news/**/*.html,featured-posts/**/*.html,repositories/**/*.html}' });
   if (added.errors.length) throw new Error(JSON.stringify(added.errors));
+  const pdfPages = await indexPdfs(index, env.SITE_OUTPUT_ROOT);
   const written = await index.writeFiles({ outputPath: join(env.SITE_OUTPUT_ROOT, 'pagefind') });
   if (written.errors.length) throw new Error(JSON.stringify(written.errors));
-  console.log(`Search index: ${added.page_count} pages`);
+  console.log(`Search index: ${added.page_count} pages${pdfPages ? ` and ${pdfPages} PDF pages` : ''}`);
   await index.deleteIndex();
+}
+
+// With the PDF reader enabled, site search also covers PDF text: every page of every PDF the reader serves becomes a
+// search record whose link opens the reader on that page. The list comes from /read/documents.json (written by the
+// Astro build, removed here) plus any other /read/?file= links in the built pages, such as PDFs linked from Markdown.
+async function indexPdfs(index, out) {
+  const manifestPath = join(out, 'read', 'documents.json');
+  if (!existsSync(manifestPath)) return 0;
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  rmSync(manifestPath);
+  const documents = new Map(manifest.documents.map(doc => [doc.file, doc]));
+  const pages = [];
+  const walk = dir => { for (const entry of readdirSync(dir, { withFileTypes: true })) { const path = join(dir, entry.name); if (entry.isDirectory()) { if (!['pagefind', '_astro', 'assets', 'pdfjs'].includes(entry.name)) walk(path); } else if (entry.name.endsWith('.html')) pages.push(path); } };
+  walk(out);
+  const generic = new RegExp(`href="${manifest.base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}read/\\?file=([^"#&]+)`, 'g');
+  for (const page of pages) for (const [, encoded] of readFileSync(page, 'utf8').matchAll(generic)) {
+    const file = decodeURIComponent(encoded);
+    if (!documents.has(file)) documents.set(file, { file, url: `${manifest.base}read/?file=${encoded}`, title: file.split('/').pop() });
+  }
+  if (!documents.size) return 0;
+  const pdfjs = await import(pathToFileURL(join(root, 'node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href);
+  const cMapUrl = pathToFileURL(join(root, 'node_modules/pdfjs-dist/cmaps/')).href;
+  let count = 0;
+  for (const doc of documents.values()) {
+    const path = join(out, doc.file.replace(/^\//, ''));
+    if (!existsSync(path)) { console.warn(`Search index: ${doc.file} not found, skipped`); continue; }
+    // A PDF that cannot be read (password-protected, damaged) is skipped with a warning rather than failing the build.
+    const task = pdfjs.getDocument({ data: new Uint8Array(readFileSync(path)), cMapUrl, cMapPacked: true, verbosity: 0 });
+    const texts = [];
+    try {
+      const pdf = await task.promise;
+      for (let number = 1; number <= pdf.numPages; number++) {
+        const { items } = await (await pdf.getPage(number)).getTextContent();
+        texts.push(items.map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('').replace(/[ \t]+/g, ' ').trim());
+      }
+    } catch (error) {
+      console.warn(`Search index: ${doc.file} could not be read (${error?.name || 'Error'}: ${error?.message || error}), skipped`);
+      continue;
+    } finally {
+      await task.destroy();
+    }
+    for (const [i, content] of texts.entries()) {
+      if (!content) continue;
+      const result = await index.addCustomRecord({ url: `${doc.url}#page=${i + 1}`, content, language: manifest.language, meta: { title: `${doc.title} · p. ${i + 1}` } });
+      if (result.errors.length) throw new Error(JSON.stringify(result.errors));
+      count++;
+    }
+  }
+  return count;
 }
