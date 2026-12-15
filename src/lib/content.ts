@@ -82,11 +82,14 @@ const clean = (text = '') => text.replace(/[{}]/g, '').replace(/\\([&%$#_])/g, '
 const citationFields = ['title','author','journal','booktitle','school','institution','volume','number','pages','year','organization','publisher'];
 export const citationBibtex = (type: string, key: string, tags: Record<string,string>) =>
   `@${type.toLowerCase()}{${key},\n${citationFields.filter(k => tags[k]).map(k => `  ${k}={${tags[k]}}`).join(',\n')}\n}`;
+// links = {[Code](https://...) [Supplementary](supplementary.pdf)}: extra labelled links on a paper. A bare filename
+// lives under /assets/pdf/, like `pdf`.
+const publicationLinks = (value?: string) => [...(value ?? '').matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map(([, label, target]) => ({ label: clean(label), href: target.startsWith('/') || /^https?:/.test(target) ? target : `/assets/pdf/${target}` }));
 export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p => p.citationKey).map(p => {
   const t = p.entryTags;
   if ('selected' in t) throw new Error(`Replace selected with home metadata: ${p.citationKey}`);
   const pdf = t.pdf ? (t.pdf.startsWith('/') || /^https?:/.test(t.pdf) ? t.pdf : `/assets/pdf/${t.pdf}`) : undefined;
-  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), authors: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');const shown=parts.length===2?`${parts[1]} ${parts[0]}`:name;return {name:shown,self:ownNames.has(nameKey(shown))};}), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, doiPending: t.doi_pending === 'true' || undefined, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
+  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), authors: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');const shown=parts.length===2?`${parts[1]} ${parts[0]}`:name;return {name:shown,self:ownNames.has(nameKey(shown))};}), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, doiPending: t.doi_pending === 'true' || undefined, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,links:publicationLinks(t.links),gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
 }).map(p => ({ ...p, author: p.authors.map(a => a.name).join(', ') })).sort((a,b) => b.year.localeCompare(a.year));
 
 // DOIs the publisher has assigned but not registered yet (doi_pending = {true}) link to /doi/, which forwards to
@@ -114,6 +117,7 @@ export function linkHref(path: string, mode?: Mode): string {
 export const readerTitles: Record<string, string> = readerEnabled ? Object.fromEntries([
   ...cvDownloads.filter(doc => sitePdf(doc.href)).map(doc => [pdfFile(doc.href), doc.label]),
   ...projects.flatMap(p => p.links.filter(link => sitePdf(link.href)).map(link => [pdfFile(link.href), `${p.title} — ${link.label}`])),
+  ...publications.flatMap(p => p.links.filter(link => sitePdf(link.href)).map(link => [pdfFile(link.href), `${p.title} — ${link.label}`])),
 ]) : {};
 export const pendingDois = Object.fromEntries(publications.filter(p => p.doi && p.doiPending).map(p => [p.doi!.toLowerCase(), { id: p.id, title: p.title, pdf: p.pdf ? paperHref(p) : undefined }]));
 
@@ -173,7 +177,7 @@ export function validateContent() {
     if (!project) throw new Error(`Unknown now project: ${item.projectId}`);
     if (item.modes.some(mode => !project.modes.includes(mode))) throw new Error(`Now project ${item.projectId} is unavailable in a requested mode`);
   }
-  const resources = [config.site.favicon,config.banner?.image,config.identity.photo,...modes.map(mode=>config.modes[mode].photo),...cvDownloads.map(doc=>doc.href),...projects.map(p=>p.image),...publications.flatMap(p=>[p.pdf,p.preview])].filter(Boolean) as string[];
+  const resources = [config.site.favicon,config.banner?.image,config.identity.photo,...modes.map(mode=>config.modes[mode].photo),...cvDownloads.map(doc=>doc.href),...projects.map(p=>p.image),...publications.flatMap(p=>[p.pdf,p.preview,...p.links.map(link=>link.href).filter(link=>link.startsWith('/'))])].filter(Boolean) as string[];
   for (const resource of resources) if (resource.startsWith('/') && !existsSync(safeFile(contentRoot, `public${resource}`))) throw new Error(`Missing resource: ${resource}`);
   for (const pub of publications) if (!pub.title || !pub.author || !pub.year) throw new Error(`Incomplete publication: ${pub.id}`);
 }
