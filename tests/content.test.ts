@@ -286,14 +286,14 @@ test('publications show extra labelled links, with site PDFs in the reader',()=>
   try{
     cpSync('examples/einstein',fixture,{recursive:true});
     cpSync('package.json',join(fixture,'public/assets/pdf/supp.pdf'));
-    writeFileSync(join(fixture,'content/publications.bib'),'@article{linked,title={Linked \\& Co},author={Author},year={2026},links={[Code (latest)](https://github.com/example/code) [Supplementary](supp.pdf) [Project page](https://example.org/page/) [Project (2026)](https://example.org/project_(2026)) [Supp p. 2](supp.pdf#page=2)}}');
+    writeFileSync(join(fixture,'content/publications.bib'),'@article{linked,title={Linked \\& Co},author={Author},year={2026},links={[Code (latest)](https://github.com/example/code) [Supplementary](supp.pdf) [Project page](https://example.org/page/) [Project (2026)](https://example.org/project_(2026)) [Supp p. 2](supp.pdf#page=2) [Related](/projects/special-relativity/)}}');
     const site=parse(readFileSync(join(fixture,'site.config.yaml'),'utf8'));site.pdfReader=true;writeFileSync(join(fixture,'site.config.yaml'),stringify(site));
     const script="import('./src/lib/content.ts').then(m=>{const p=m.publications[0];process.stdout.write(JSON.stringify({links:p.links,hrefs:p.links.map(l=>m.linkHref(l.href)),titles:m.readerTitles,bibtex:p.bibtex}))})";
     const result=spawnSync(process.execPath,['--import','tsx','-e',script],{env:{...process.env,SITE_CONTENT_ROOT:fixture},encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);
     const parsed=JSON.parse(result.stdout);
-    assert.deepEqual(parsed.links,[{label:'Code (latest)',href:'https://github.com/example/code'},{label:'Supplementary',href:'/assets/pdf/supp.pdf'},{label:'Project page',href:'https://example.org/page/'},{label:'Project (2026)',href:'https://example.org/project_(2026)'},{label:'Supp p. 2',href:'/assets/pdf/supp.pdf#page=2'}]);
-    assert.deepEqual(parsed.hrefs,['https://github.com/example/code','/read/?file=/assets/pdf/supp.pdf','https://example.org/page/','https://example.org/project_(2026)','/read/?file=/assets/pdf/supp.pdf#page=2']);
+    assert.deepEqual(parsed.links,[{label:'Code (latest)',href:'https://github.com/example/code'},{label:'Supplementary',href:'/assets/pdf/supp.pdf'},{label:'Project page',href:'https://example.org/page/'},{label:'Project (2026)',href:'https://example.org/project_(2026)'},{label:'Supp p. 2',href:'/assets/pdf/supp.pdf#page=2'},{label:'Related',href:'/projects/special-relativity/'}]);
+    assert.deepEqual(parsed.hrefs,['https://github.com/example/code','/read/?file=/assets/pdf/supp.pdf','https://example.org/page/','https://example.org/project_(2026)','/read/?file=/assets/pdf/supp.pdf#page=2','/projects/special-relativity/']);
     assert.deepEqual(parsed.titles,{'/assets/pdf/supp.pdf':'Linked & Co — Supplementary'});
     assert.doesNotMatch(parsed.bibtex,/links/);
   }finally{rmSync(fixture,{recursive:true,force:true});}

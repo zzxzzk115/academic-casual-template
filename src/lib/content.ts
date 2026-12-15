@@ -189,7 +189,7 @@ export function validateContent() {
     if (!project) throw new Error(`Unknown now project: ${item.projectId}`);
     if (item.modes.some(mode => !project.modes.includes(mode))) throw new Error(`Now project ${item.projectId} is unavailable in a requested mode`);
   }
-  const resources = [config.site.favicon,config.banner?.image,config.identity.photo,...modes.map(mode=>config.modes[mode].photo),...cvDownloads.map(doc=>doc.href),...projects.map(p=>p.image),...publications.flatMap(p=>[p.pdf,p.preview,...p.links.map(link=>link.href).filter(link=>link.startsWith('/')).map(pdfFile)])].filter(Boolean) as string[];
+  const resources = [config.site.favicon,config.banner?.image,config.identity.photo,...modes.map(mode=>config.modes[mode].photo),...cvDownloads.map(doc=>doc.href),...projects.map(p=>p.image),...publications.flatMap(p=>[p.pdf,p.preview,...p.links.map(link=>pdfFile(link.href)).filter(file=>file.startsWith('/')&&/\.[A-Za-z0-9]+$/.test(file))])].filter(Boolean) as string[];
   for (const resource of resources) if (resource.startsWith('/') && !existsSync(safeFile(contentRoot, `public${resource}`))) throw new Error(`Missing resource: ${resource}`);
   for (const pub of publications) if (!pub.title || !pub.author || !pub.year) throw new Error(`Incomplete publication: ${pub.id}`);
 }
