@@ -65,17 +65,27 @@ async function indexPdfs(index, out) {
   for (const doc of documents.values()) {
     const path = join(out, doc.file.replace(/^\//, ''));
     if (!existsSync(path)) { console.warn(`Search index: ${doc.file} not found, skipped`); continue; }
+    // A PDF that cannot be read (password-protected, damaged) is skipped with a warning rather than failing the build.
     const task = pdfjs.getDocument({ data: new Uint8Array(readFileSync(path)), cMapUrl, cMapPacked: true, verbosity: 0 });
-    const pdf = await task.promise;
-    for (let number = 1; number <= pdf.numPages; number++) {
-      const { items } = await (await pdf.getPage(number)).getTextContent();
-      const content = items.map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('').replace(/[ \t]+/g, ' ').trim();
+    const texts = [];
+    try {
+      const pdf = await task.promise;
+      for (let number = 1; number <= pdf.numPages; number++) {
+        const { items } = await (await pdf.getPage(number)).getTextContent();
+        texts.push(items.map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('').replace(/[ \t]+/g, ' ').trim());
+      }
+    } catch (error) {
+      console.warn(`Search index: ${doc.file} could not be read (${error?.name || 'Error'}: ${error?.message || error}), skipped`);
+      continue;
+    } finally {
+      await task.destroy();
+    }
+    for (const [i, content] of texts.entries()) {
       if (!content) continue;
-      const result = await index.addCustomRecord({ url: `${doc.url}#page=${number}`, content, language: manifest.language, meta: { title: `${doc.title} · p. ${number}` } });
+      const result = await index.addCustomRecord({ url: `${doc.url}#page=${i + 1}`, content, language: manifest.language, meta: { title: `${doc.title} · p. ${i + 1}` } });
       if (result.errors.length) throw new Error(JSON.stringify(result.errors));
       count++;
     }
-    await task.destroy();
   }
   return count;
 }
