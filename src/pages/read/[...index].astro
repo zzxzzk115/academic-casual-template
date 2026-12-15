@@ -1,0 +1,11 @@
+---
+// /read/?file=<site path>: the built-in reader for any PDF on the site (CVs, project files, Markdown links).
+// Only generated when pdfReader is enabled; the file is chosen in the browser and must be a PDF on this site.
+import Layout from '../../layouts/Layout.astro';
+import PdfReader from '../../components/PdfReader.astro';
+import {href, readerEnabled, readerTitles} from '../../lib/content';
+export function getStaticPaths(){return readerEnabled?[{params:{index:undefined}}]:[];}
+---
+<Layout title="PDF" description="Read a PDF from this site.">
+  <PdfReader back={{href:href('/'),label:'Home'}} titles={readerTitles}/>
+</Layout>

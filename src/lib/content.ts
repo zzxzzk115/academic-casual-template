@@ -92,10 +92,25 @@ export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p 
 // DOIs the publisher has assigned but not registered yet (doi_pending = {true}) link to /doi/, which forwards to
 // doi.org as soon as the DOI resolves and explains the wait until then.
 export const doiHref = (p: Publication) => p.doiPending ? href(`/doi/?doi=${encodeURIComponent(p.doi!)}`) : `https://doi.org/${p.doi}`;
-// With publications.reader enabled, a PDF hosted on the site opens in the built-in reader at /read/<key>/, which
-// fetches only the byte ranges of the pages being viewed. External PDFs keep their direct link.
-export const readerPublications = config.publications.reader ? publications.filter(p => p.pdf?.startsWith('/')) : [];
+// With pdfReader (or its older alias publications.reader) enabled, PDFs hosted on the site open in the built-in
+// reader, which fetches only the byte ranges of the pages being viewed. Papers get their own page at /read/<key>/;
+// any other site PDF (CVs, project files, Markdown links) opens in /read/?file=<path>. External PDFs keep direct links.
+export const readerEnabled = config.pdfReader || config.publications.reader;
+export const readerPublications = readerEnabled ? publications.filter(p => p.pdf?.startsWith('/')) : [];
 export const paperHref = (p: Publication) => readerPublications.includes(p) ? href(`/read/${p.id}/`) : href(p.pdf!);
+const sitePdf = (path: string) => path.startsWith('/') && !path.startsWith('//') && /\.pdf$/i.test(path.split(/[?#]/, 1)[0]);
+// Link target for a local path: site PDFs go to the reader when it is enabled, everything else is unchanged.
+export function linkHref(path: string, mode?: Mode): string {
+  if (!readerEnabled || !sitePdf(path)) return href(path, mode);
+  const paper = readerPublications.find(p => p.pdf === path.split(/[?#]/, 1)[0]);
+  const hash = path.includes('#') ? path.slice(path.indexOf('#')) : '';
+  return paper ? `${href(`/read/${paper.id}/`)}${hash}` : `${href('/read/')}?file=${encodeURIComponent(path.split(/[?#]/, 1)[0]).replace(/%2F/g, '/')}${hash}`;
+}
+// Titles the generic reader shows for PDFs the site links to; other files show their file name.
+export const readerTitles: Record<string, string> = readerEnabled ? Object.fromEntries([
+  ...cvDownloads.filter(doc => sitePdf(doc.href)).map(doc => [doc.href, doc.label]),
+  ...projects.flatMap(p => p.links.filter(link => sitePdf(link.href)).map(link => [link.href.split(/[?#]/, 1)[0], `${p.title} — ${link.label}`])),
+]) : {};
 export const pendingDois = Object.fromEntries(publications.filter(p => p.doi && p.doiPending).map(p => [p.doi!.toLowerCase(), { id: p.id, title: p.title, pdf: p.pdf ? paperHref(p) : undefined }]));
 
 export function homePublications(mode: Mode='academic') {

@@ -393,14 +393,17 @@ Author lists underline the site owner: any author whose name matches `identity.n
 
 ### Built-in PDF reader
 
-Set `publications.reader: true` in `site.config.yaml` to open site-hosted PDFs (a `pdf` filename or absolute local path) in a reader at `/read/<citation-key>/` instead of the browser's own viewer. External PDF URLs keep their direct link. The schema defaults to `false`.
+Set `pdfReader: true` in `site.config.yaml` to open PDFs hosted on the site in a built-in reader instead of the browser's own viewer. The schema defaults to `false`; the older `publications.reader: true` is still accepted and does the same.
 
 ```yaml
-publications:
-  reader: true
+pdfReader: true
 ```
 
-The reader uses PDF.js. It requests byte ranges of the file, so it shows the first page without downloading the whole PDF and loads other pages as they scroll into view; this needs a host that answers HTTP `Range` requests, as GitHub Pages does, and is fastest with a linearized ("fast web view") PDF. Links inside the paper work: citations and cross-references jump within the reader, web links open in a new tab. The toolbar has page navigation, zoom, fit to width, a link to the original file and a download button, and `#page=N` in the address opens a given page. PDF.js's CMaps, standard fonts and image decoders are copied to `/pdfjs/` so the reader needs no CDN. The `/doi/` page links to the reader too.
+- Papers with a site-hosted `pdf` open at `/read/<citation-key>/`, which "Read paper", the card's preview and title, and the `/doi/` page link to.
+- Every other link to a PDF on the site opens `/read/?file=/path/to/file.pdf`: CV downloads (their buttons then show a document icon, and a single `identity.cv` reads "View CV"), project and Now links, and links in Markdown pages. A `#page=N` suffix is kept. The page shows the CV label or "Project — link label" as its title, otherwise the file name, and its back link returns to the page you came from. It only opens PDFs on this site.
+- External PDF URLs keep their direct link.
+
+The reader uses PDF.js. It requests byte ranges of the file, so it shows the first page without downloading the whole PDF and loads other pages as they scroll into view; this needs a host that answers HTTP `Range` requests, as GitHub Pages does, and is fastest with a linearized ("fast web view") PDF. Links inside the document work: citations and cross-references jump within the reader, web links open in a new tab. The toolbar has page navigation, zoom, fit to width, a link to the original file and a download button, and `#page=N` in the address opens a given page. PDF.js's CMaps, standard fonts and image decoders are copied to `/pdfjs/` so the reader needs no CDN.
 
 ## External blog
 

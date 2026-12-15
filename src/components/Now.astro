@@ -1,5 +1,5 @@
 ---
-import {now, nowGroups, dateLabel, href, type Mode} from '../lib/content';
+import {now, nowGroups, dateLabel, href, linkHref, type Mode} from '../lib/content';
 import Icon from './Icon.astro';
 const {mode='academic'}=Astro.props as {mode:Mode};
 const groups=nowGroups(mode);
@@ -16,7 +16,7 @@ const groups=nowGroups(mode);
           {item.itemsTitle&&<h5 class="now-items-heading">{item.itemsTitle}</h5>}
           <ul class="now-subitems">{item.items.map(detail=><li><strong>{detail.href?<a href={href(detail.href,mode)}>{detail.title} <Icon name="arrow-up-right"/></a>:detail.title}</strong>{detail.description&&<p>{detail.description}</p>}</li>)}</ul>
         </>}
-        {item.links.length>0&&<div class="now-links">{item.links.map(link=><a href={href(link.href,mode)}>{link.label} <Icon name="arrow-up-right"/></a>)}</div>}
+        {item.links.length>0&&<div class="now-links">{item.links.map(link=><a href={linkHref(link.href,mode)}>{link.label} <Icon name="arrow-up-right"/></a>)}</div>}
       </li>)}</ul>
     </div>)}
   </div>

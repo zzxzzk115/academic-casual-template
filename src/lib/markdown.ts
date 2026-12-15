@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import { createHighlighter } from 'shiki';
-import { href } from './content';
+import { href, linkHref } from './content';
 const highlighter = await createHighlighter({ themes:['github-light','github-dark'], langs:['cpp','csharp','cmake','bash','json','lua','python','typescript','javascript','yaml','glsl','xml'] });
 const md = new MarkdownIt({ html:true, linkify:true, typographer:true });
 const escape = md.utils.escapeHtml;
@@ -46,7 +46,7 @@ for(const name of ['image','link_open']) {
   const original=md.renderer.rules[name];
   md.renderer.rules[name]=(tokens,index,options,env,self)=>{
     const token=tokens[index]; const attr=name==='image'?'src':'href';const value=token.attrGet(attr);
-    if(value?.startsWith('/'))token.attrSet(attr,href(value));
+    if(value?.startsWith('/'))token.attrSet(attr,name==='image'?href(value):linkHref(value));
     if(name==='image'){token.attrSet('loading','lazy');token.attrSet('decoding','async');}
     return original?original(tokens,index,options,env,self):self.renderToken(tokens,index,options);
   };
