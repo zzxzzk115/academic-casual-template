@@ -49,7 +49,6 @@ async function indexPdfs(index, out) {
   if (!existsSync(manifestPath)) return 0;
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   rmSync(manifestPath);
-  if (!manifest.documents.length) return 0;
   const documents = new Map(manifest.documents.map(doc => [doc.file, doc]));
   const pages = [];
   const walk = dir => { for (const entry of readdirSync(dir, { withFileTypes: true })) { const path = join(dir, entry.name); if (entry.isDirectory()) { if (!['pagefind', '_astro', 'assets', 'pdfjs'].includes(entry.name)) walk(path); } else if (entry.name.endsWith('.html')) pages.push(path); } };
@@ -59,6 +58,7 @@ async function indexPdfs(index, out) {
     const file = decodeURIComponent(encoded);
     if (!documents.has(file)) documents.set(file, { file, url: `${manifest.base}read/?file=${encoded}`, title: file.split('/').pop() });
   }
+  if (!documents.size) return 0;
   const pdfjs = await import(pathToFileURL(join(root, 'node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href);
   const cMapUrl = pathToFileURL(join(root, 'node_modules/pdfjs-dist/cmaps/')).href;
   let count = 0;
