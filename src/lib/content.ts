@@ -82,9 +82,20 @@ const clean = (text = '') => text.replace(/[{}]/g, '').replace(/\\([&%$#_])/g, '
 const citationFields = ['title','author','journal','booktitle','school','institution','volume','number','pages','year','organization','publisher'];
 export const citationBibtex = (type: string, key: string, tags: Record<string,string>) =>
   `@${type.toLowerCase()}{${key},\n${citationFields.filter(k => tags[k]).map(k => `  ${k}={${tags[k]}}`).join(',\n')}\n}`;
-// links = {[Code](https://...) [Supplementary](supplementary.pdf)}: extra labelled links on a paper. A bare filename
-// lives under /assets/pdf/, like `pdf`.
-const publicationLinks = (value?: string) => [...(value ?? '').matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map(([, label, target]) => ({ label: clean(label), href: target.startsWith('/') || /^https?:/.test(target) ? target : `/assets/pdf/${target}` }));
+// links = {[Code](https://...) [Supplementary](supplementary.pdf)}: extra labelled links on a paper, written as Markdown
+// links (balanced parentheses allowed in the target). A bare filename lives under /assets/pdf/, like `pdf`.
+function publicationLinks(value = '') {
+  const links: {label: string; href: string}[] = [];
+  for (const match of value.matchAll(/\[([^\]]+)\]\(/g)) {
+    let depth = 1, i = match.index! + match[0].length;
+    const from = i;
+    for (; i < value.length && depth; i++) if (value[i] === '(') depth++; else if (value[i] === ')') depth--;
+    const target = value.slice(from, i - 1).trim();
+    if (depth || !target || /\s/.test(target)) continue;
+    links.push({ label: clean(match[1]), href: target.startsWith('/') || /^https?:/.test(target) ? target : `/assets/pdf/${target}` });
+  }
+  return links;
+}
 export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p => p.citationKey).map(p => {
   const t = p.entryTags;
   if ('selected' in t) throw new Error(`Replace selected with home metadata: ${p.citationKey}`);
@@ -114,11 +125,12 @@ export function linkHref(path: string, mode?: Mode): string {
   return paper ? `${href(`/read/${paper.id}/`)}${hash}` : `${href('/read/')}?file=${encodeURIComponent(file).replace(/%2F/g, '/')}${hash}`;
 }
 // Titles the generic reader shows for PDFs the site links to (keyed by plain path); other files show their file name.
-export const readerTitles: Record<string, string> = readerEnabled ? Object.fromEntries([
+// The first label given for a file wins (the same file may be linked twice, e.g. with #page=N).
+export const readerTitles: Record<string, string> = readerEnabled ? Object.fromEntries(([
   ...cvDownloads.filter(doc => sitePdf(doc.href)).map(doc => [pdfFile(doc.href), doc.label]),
   ...projects.flatMap(p => p.links.filter(link => sitePdf(link.href)).map(link => [pdfFile(link.href), `${p.title} — ${link.label}`])),
   ...publications.flatMap(p => p.links.filter(link => sitePdf(link.href)).map(link => [pdfFile(link.href), `${p.title} — ${link.label}`])),
-]) : {};
+] as [string, string][]).reverse()) : {};
 export const pendingDois = Object.fromEntries(publications.filter(p => p.doi && p.doiPending).map(p => [p.doi!.toLowerCase(), { id: p.id, title: p.title, pdf: p.pdf ? paperHref(p) : undefined }]));
 
 export function homePublications(mode: Mode='academic') {
@@ -177,7 +189,7 @@ export function validateContent() {
     if (!project) throw new Error(`Unknown now project: ${item.projectId}`);
     if (item.modes.some(mode => !project.modes.includes(mode))) throw new Error(`Now project ${item.projectId} is unavailable in a requested mode`);
   }
-  const resources = [config.site.favicon,config.banner?.image,config.identity.photo,...modes.map(mode=>config.modes[mode].photo),...cvDownloads.map(doc=>doc.href),...projects.map(p=>p.image),...publications.flatMap(p=>[p.pdf,p.preview,...p.links.map(link=>link.href).filter(link=>link.startsWith('/'))])].filter(Boolean) as string[];
+  const resources = [config.site.favicon,config.banner?.image,config.identity.photo,...modes.map(mode=>config.modes[mode].photo),...cvDownloads.map(doc=>doc.href),...projects.map(p=>p.image),...publications.flatMap(p=>[p.pdf,p.preview,...p.links.map(link=>link.href).filter(link=>link.startsWith('/')).map(pdfFile)])].filter(Boolean) as string[];
   for (const resource of resources) if (resource.startsWith('/') && !existsSync(safeFile(contentRoot, `public${resource}`))) throw new Error(`Missing resource: ${resource}`);
   for (const pub of publications) if (!pub.title || !pub.author || !pub.year) throw new Error(`Incomplete publication: ${pub.id}`);
 }
