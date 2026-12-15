@@ -251,6 +251,24 @@ test('publications use the shared home metadata and retain every archive record'
 });
 
 
+test('the PDF reader serves site-hosted PDFs only when enabled',()=>{
+  const fixture=mkdtempSync(join(tmpdir(),'academic-casual-'));
+  try{
+    cpSync('examples/einstein',fixture,{recursive:true});
+    cpSync('package.json',join(fixture,'public/assets/pdf/local.pdf'));
+    writeFileSync(join(fixture,'content/publications.bib'),[
+      '@article{local,title={Local},author={Author},year={2026},pdf={local.pdf},doi={10.1109/TVCG.2026.1234567},doi_pending={true}}',
+      '@article{remote,title={Remote},author={Author},year={2025},pdf={https://example.org/paper.pdf}}',
+      '@article{none,title={None},author={Author},year={2024}}',
+    ].join('\n'));
+    const script="import('./src/lib/content.ts').then(m=>process.stdout.write(JSON.stringify({reader:m.readerPublications.map(p=>p.id),links:m.publications.filter(p=>p.pdf).map(p=>m.paperHref(p)),pending:m.pendingDois['10.1109/tvcg.2026.1234567'].pdf})))";
+    const run=()=>{const result=spawnSync(process.execPath,['--import','tsx','-e',script],{env:{...process.env,SITE_CONTENT_ROOT:fixture},encoding:'utf8'});assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout);};
+    assert.deepEqual(run(),{reader:[],links:['/assets/pdf/local.pdf','https://example.org/paper.pdf'],pending:'/assets/pdf/local.pdf'});
+    const site=parse(readFileSync(join(fixture,'site.config.yaml'),'utf8'));site.publications={reader:true};writeFileSync(join(fixture,'site.config.yaml'),stringify(site));
+    assert.deepEqual(run(),{reader:['local'],links:['/read/local/','https://example.org/paper.pdf'],pending:'/read/local/'});
+  }finally{rmSync(fixture,{recursive:true,force:true});}
+});
+
 test('TOC defaults on site-wide and supports per-record overrides',()=>{
   const original=parse(readFileSync('examples/einstein/site.config.yaml','utf8'));
   assert.equal(configSchema.parse(original).toc,true);
