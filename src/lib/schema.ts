@@ -81,7 +81,7 @@ export const entrySchema = z.object({
   status: z.string().optional(), links: z.array(z.object({label:z.string(),href:localOrExternal,icon:z.string().regex(/^(brands|solid):[a-z0-9-]+$/).optional()})).default([]),
 });
 export type Entry = z.infer<typeof entrySchema> & { body: string; kind: string };
-export type Publication = { home: Home; id: string; title: string; author: string; authors: {name:string; self:boolean}[]; year: string; venue: string; abstract: string; doi?: string; doiPending?: boolean; pdf?: string; preview?: string; bibtex: string; volume?:string; number?:string; pages?:string; url?:string; cnki?:string; links:{label:string; href:string}[]; gbt?:string; date?:string; venueUrl?:string; abbr?:string };
+export type Publication = { home: Home; id: string; title: string; author: string; authors: {name:string; self:boolean}[]; year: string; venue: string; abstract: string; doi?: string; doiPending?: boolean; pdf?: string; preview?: string; bibtex: string; volume?:string; number?:string; pages?:string; url?:string; cnki?:string; links:{label:string; href:string}[]; project?:string; gbt?:string; date?:string; venueUrl?:string; abbr?:string };
 export type Route = { path: string; title: string; kind: string; entry?: Entry; entries?: Entry[]; description?: string };
 export const profileSchema = z.object({
   headline: z.string().optional(), casualHeadline: z.string().optional(), summary: z.string(), casualSummary: z.string(), background: z.string().default(''),
