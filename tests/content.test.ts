@@ -299,6 +299,29 @@ test('publications show extra labelled links, with site PDFs in the reader',()=>
   }finally{rmSync(fixture,{recursive:true,force:true});}
 });
 
+test('a project page leads the publication card, else the paper',()=>{
+  const fixture=mkdtempSync(join(tmpdir(),'academic-casual-'));
+  try{
+    cpSync('examples/einstein',fixture,{recursive:true});
+    cpSync('package.json',join(fixture,'public/assets/pdf/paper.pdf'));
+    writeFileSync(join(fixture,'content/publications.bib'),'@article{withpage,title={With page},author={Author},year={2026},pdf={paper.pdf},doi={10.1/x},project={https://example.org/project\\_page/}}\n@article{local,title={Local page},author={Author},year={2026},project={/projects/special-relativity/}}\n@article{plain,title={Plain},author={Author},year={2026},pdf={paper.pdf},doi={10.1/y}}\n@article{doionly,title={DOI only},author={Author},year={2026},doi={10.1/z}}');
+    const script="import('./src/lib/content.ts').then(m=>{process.stdout.write(JSON.stringify(m.publications.map(p=>({project:p.project,href:m.publicationHref(p),bibtex:p.bibtex}))))})";
+    const run=()=>spawnSync(process.execPath,['--import','tsx','-e',script],{env:{...process.env,SITE_CONTENT_ROOT:fixture},encoding:'utf8'});
+    const result=run();
+    assert.equal(result.status,0,result.stderr);
+    const parsed=JSON.parse(result.stdout);
+    assert.deepEqual(parsed.map((p:{project?:string})=>p.project),['https://example.org/project_page/','/projects/special-relativity/',undefined,undefined]);
+    assert.deepEqual(parsed.map((p:{href:string})=>p.href),['https://example.org/project_page/','/projects/special-relativity/','/assets/pdf/paper.pdf','https://doi.org/10.1/z']);
+    assert.doesNotMatch(parsed[0].bibtex,/project/);
+    for(const bad of ['javascript:alert(1)','example.org/page','//example.org/page','https://']){
+      writeFileSync(join(fixture,'content/publications.bib'),`@article{bad,title={Bad},author={Author},year={2026},project={${bad}}}`);
+      const failed=run();
+      assert.notEqual(failed.status,0,bad);
+      assert.match(failed.stderr,/project must be an http\(s\) URL or a site path/);
+    }
+  }finally{rmSync(fixture,{recursive:true,force:true});}
+});
+
 test('TOC defaults on site-wide and supports per-record overrides',()=>{
   const original=parse(readFileSync('examples/einstein/site.config.yaml','utf8'));
   assert.equal(configSchema.parse(original).toc,true);

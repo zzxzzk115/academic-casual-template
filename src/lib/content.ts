@@ -96,11 +96,19 @@ function publicationLinks(value = '') {
   }
   return links;
 }
+// project = {https://...}: the paper's project page (an http(s) URL or a site path). The card's title and preview open
+// it instead of the paper, and it is listed as "Project page" after "Read paper".
+function projectPage(value: string | undefined, key: string) {
+  if (value === undefined) return undefined;
+  const target = clean(value).trim();
+  if (!/^https?:\/\/[^\s/]+\S*$/.test(target) && !/^\/(?!\/)\S*$/.test(target)) throw new Error(`Publication ${key}: project must be an http(s) URL or a site path starting with /, got "${target}".`);
+  return target;
+}
 export const publications: Publication[] = bibtex.toJSON(bibliography).filter(p => p.citationKey).map(p => {
   const t = p.entryTags;
   if ('selected' in t) throw new Error(`Replace selected with home metadata: ${p.citationKey}`);
   const pdf = t.pdf ? (t.pdf.startsWith('/') || /^https?:/.test(t.pdf) ? t.pdf : `/assets/pdf/${t.pdf}`) : undefined;
-  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), authors: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');const shown=parts.length===2?`${parts[1]} ${parts[0]}`:name;return {name:shown,self:ownNames.has(nameKey(shown))};}), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, doiPending: t.doi_pending === 'true' || undefined, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,links:publicationLinks(t.links),gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
+  return { home: homeSchema.parse(parse(t.home ?? 'false')), id: p.citationKey, title: clean(t.title), authors: clean(t.author).split(' and ').map(name=>{const parts=name.split(', ');const shown=parts.length===2?`${parts[1]} ${parts[0]}`:name;return {name:shown,self:ownNames.has(nameKey(shown))};}), year: t.year, venue: clean(t.journal || t.booktitle || ''), abstract: clean(t.abstract), doi: t.doi, doiPending: t.doi_pending === 'true' || undefined, pdf, preview: t.preview ? `/assets/img/publication_preview/${t.preview}` : undefined, venueUrl:t.journal_url,abbr:t.abbr,volume:t.volume,number:t.number,pages:t.pages?.replace(/--/g,'–'),url:t.url,cnki:t.cnki,links:publicationLinks(t.links),project:projectPage(t.project,p.citationKey),gbt:clean(t.gbt),date:t.date,bibtex: citationBibtex(p.entryType, p.citationKey, t) };
 }).map(p => ({ ...p, author: p.authors.map(a => a.name).join(', ') })).sort((a,b) => b.year.localeCompare(a.year));
 
 // DOIs the publisher has assigned but not registered yet (doi_pending = {true}) link to /doi/, which forwards to
@@ -112,6 +120,9 @@ export const doiHref = (p: Publication) => p.doiPending ? href(`/doi/?doi=${enco
 export const readerEnabled = config.pdfReader || config.publications.reader;
 export const readerPublications = readerEnabled ? publications.filter(p => p.pdf?.startsWith('/')) : [];
 export const paperHref = (p: Publication) => readerPublications.includes(p) ? href(`/read/${p.id}/`) : href(p.pdf!);
+// Where a publication card's title and preview lead: the project page, else the paper (PDF or reader), else the DOI,
+// else the publisher page.
+export const publicationHref = (p: Publication) => p.project ? linkHref(p.project) : p.pdf ? paperHref(p) : p.doi ? doiHref(p) : p.url;
 const sitePdf = (path: string) => path.startsWith('/') && !path.startsWith('//') && /\.pdf$/i.test(path.split(/[?#]/, 1)[0]);
 // The file a local link points to, as a plain path: a link may arrive percent-encoded (Markdown encodes spaces and
 // non-ASCII names) or not, so decode valid escapes once and keep a path with a literal % as written.

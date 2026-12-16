@@ -1,19 +1,17 @@
 ---
-import { publications, href, linkHref, dateLabel, doiHref, paperHref } from '../lib/content';
+import { publications, href, linkHref, dateLabel, doiHref, paperHref, publicationHref } from '../lib/content';
 import Icon from './Icon.astro';
 import type { Publication } from '../lib/schema';
 const {entries=publications}=Astro.props as {entries?:Publication[]};
 const details=(p:Publication)=>[p.volume&&`Vol. ${p.volume}`,p.number&&`No. ${p.number}`,p.pages&&`p. ${p.pages}`,p.date&&dateLabel(p.date)].filter(Boolean).join(' · ');
-// The card opens the paper: the PDF (or the built-in reader), else the DOI, else the publisher page.
-const paperLink=(p:Publication)=>p.pdf?paperHref(p):p.doi?doiHref(p):p.url;
 // Icon for an extra link, from its label.
 const linkIcon=(label:string)=>/code|github|source/i.test(label)?'github':/supp|appendix/i.test(label)?'file-earmark-pdf':/demo/i.test(label)?'play':/project|website|page/i.test(label)?'globe':/data|scene|asset/i.test(label)?'database':/video/i.test(label)?'video':/slide/i.test(label)?'person-chalkboard':/poster/i.test(label)?'image':'link-45deg';
 const external=(target:string)=>/^https?:/.test(target);
 const venue=(p:Publication)=>p.venue?`${p.venue}${p.abbr?` (${p.abbr})`:''}`:'';
 ---
 <div class="publications project-grid">
-  {entries.map((p,i)=>{const link=paperLink(p);return <article id={p.id} class:list={['project','publication-card',{'project-text':!p.preview,'publication-wide':i===0&&entries.length%2===1&&!!p.preview}]}>
-    {p.preview&&(link?<a class="project-image" href={link} aria-label={`Read ${p.title}`}>
+  {entries.map((p,i)=>{const link=publicationHref(p);return <article id={p.id} class:list={['project','publication-card',{'project-text':!p.preview,'publication-wide':i===0&&entries.length%2===1&&!!p.preview}]}>
+    {p.preview&&(link?<a class="project-image" href={link} aria-label={p.project?`Project page: ${p.title}`:`Read ${p.title}`}>
         <img src={href(p.preview)} alt="" loading="lazy" decoding="async"/>
         <span class="project-arrow" aria-hidden="true" data-pagefind-ignore><Icon name="arrow-up-right"/></span>
       </a>:<div class="project-image"><img src={href(p.preview)} alt="" loading="lazy" decoding="async"/></div>)}
@@ -22,7 +20,7 @@ const venue=(p:Publication)=>p.venue?`${p.venue}${p.abbr?` (${p.abbr})`:''}`:'';
       <h3>{link?<a href={link}>{p.title}</a>:p.title}</h3>
       <p class="pub-authors">{p.authors.map((a,i)=><>{i>0&&', '}{a.self?<span class="pub-self">{a.name}</span>:a.name}</>)}</p>
       {details(p)&&<p class="pub-details">{details(p)}</p>}
-      <div class="pub-links">{p.pdf&&<a href={paperHref(p)}><Icon name="file-earmark-pdf"/> Read paper</a>}{p.links.map(link=><a href={linkHref(link.href)}><Icon name={linkIcon(link.label)}/> {link.label}{external(link.href)&&<> <Icon name="arrow-up-right"/></>}</a>)}{p.doi&&<a href={doiHref(p)}>DOI <Icon name="arrow-up-right"/></a>}{p.url&&<a href={p.url}>Publisher <Icon name="arrow-up-right"/></a>}{p.cnki&&<a href={p.cnki}>CNKI <Icon name="arrow-up-right"/></a>}<button data-copy={p.bibtex}><Icon name="clipboard"/> Copy BibTeX</button><a href={href('/publications.bib')}><Icon name="download"/> Download .bib</a></div>
+      <div class="pub-links">{p.pdf&&<a href={paperHref(p)}><Icon name="file-earmark-pdf"/> Read paper</a>}{p.project&&<a href={linkHref(p.project)}><Icon name="globe"/> Project page{external(p.project)&&<> <Icon name="arrow-up-right"/></>}</a>}{p.links.map(link=><a href={linkHref(link.href)}><Icon name={linkIcon(link.label)}/> {link.label}{external(link.href)&&<> <Icon name="arrow-up-right"/></>}</a>)}{p.doi&&<a href={doiHref(p)}>DOI <Icon name="arrow-up-right"/></a>}{p.url&&<a href={p.url}>Publisher <Icon name="arrow-up-right"/></a>}{p.cnki&&<a href={p.cnki}>CNKI <Icon name="arrow-up-right"/></a>}<button data-copy={p.bibtex}><Icon name="clipboard"/> Copy BibTeX</button><a href={href('/publications.bib')}><Icon name="download"/> Download .bib</a></div>
       {p.abstract&&<details><summary>Abstract</summary><p>{p.abstract}</p></details>}
       {p.gbt&&<details><summary>Original citation</summary><p lang="zh">{p.gbt}</p></details>}
     </div>
